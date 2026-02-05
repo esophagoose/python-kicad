@@ -4,6 +4,7 @@ from typing import Dict, List
 from simp_sexp import Sexp
 
 import pykicad.models.netlist as kicad_netlist
+import pykicad.models.pcb as pcb_types
 import pykicad.models.schematic as sch_types
 
 
@@ -12,7 +13,11 @@ def _plural(word: str) -> str:
         return word
     if word.endswith("s"):
         return word
-    if word.endswith("y"):
+    if (
+        word.endswith("y")
+        and len(word) > 1
+        and word[-2].lower() not in ["a", "e", "i", "o", "u"]
+    ):
         return word[:-1] + "ies"
     return word + "s"
 
@@ -79,6 +84,16 @@ def parse_sexp(sexp: List) -> Dict:
         return {sexp[0]: parse_sexp(sexp[1:])}
     elif all(is_list_items):
         # If all items are lists, then convert to key value pairs
+        # Some lists (e.g. pcb layers) are arrays of numeric-first items.
+        # In that case, return a list instead of merging into a dict.
+        if all(
+            isinstance(item, list)
+            and item
+            and isinstance(item[0], (int, float))
+            and not any(isinstance(s, list) for s in item)
+            for item in sexp
+        ):
+            return [parse_sexp(item) for item in sexp]
         result = {}
         names = Counter([s[0] for s in sexp])
         for i, item in enumerate(sexp):
@@ -94,8 +109,10 @@ def parse_sexp(sexp: List) -> Dict:
                 result.update(parse_sexp(item))
         return result
     elif len(sexp[0]) == 2 and isinstance(sexp[1], str):
-        # Fields are structured like this
-        return {sexp[0][1]: sexp[1]}
+        # Fields are structured like this: ((name "Field") "Value")
+        if sexp[0][0] == "name":
+            return {sexp[0][1]: sexp[1]}
+        raise ValueError("Invalid sexp to parse: ", sexp)
     raise ValueError("Invalid sexp to parse: ", sexp)
 
 
@@ -106,9 +123,20 @@ def read_sexp_from_file(file_path: str) -> Dict:
     return parse_sexp(sexp)
 
 
+def read_in_schematic_from_string(content: str) -> sch_types.Schematic:
+    sexp = Sexp(content)
+    parsed = parse_sexp(sexp)
+    return sch_types.Schematic(**parsed.get("kicad_sch"))
+
+
 def read_in_schematic_from_kicad_sch(file_path: str) -> sch_types.Schematic:
     parsed = read_sexp_from_file(file_path)
     return sch_types.Schematic(**parsed.get("kicad_sch"))
+
+
+def read_in_pcb_from_kicad_pcb(file_path: str) -> pcb_types.Pcb:
+    parsed = read_sexp_from_file(file_path)
+    return pcb_types.Pcb(**parsed.get("kicad_pcb"))
 
 
 def read_in_netlist_from_netlist(file_path: str):

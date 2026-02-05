@@ -1,6 +1,6 @@
 import pytest
 
-from pykicad.models.kicad_sch import (Effects, Fill, FillType, Font, FontSize,
+from pykicad.models.schematic import (Effects, Fill, FillType, Font, FontSize,
                                       Junction, Justify, Label, LibrarySymbol,
                                       Pin, PinGraphic, PinType, Point, Points,
                                       Polyline, Position, Property, Rectangle,
@@ -166,10 +166,12 @@ class TestProperty:
 
     def test_property_creation(self):
         """Test creating a Property"""
-        property_obj = Property(name="Value", value="10k", at="(10, 20) 0")
+        property_obj = Property(name="Value", value="10k", at="(10, 20, 0)")
         assert property_obj.name == "Value"
         assert property_obj.value == "10k"
-        assert property_obj.at == "(10, 20) 0"
+        assert property_obj.at.x == 10
+        assert property_obj.at.y == 20
+        assert property_obj.at.angle == 0
 
     def test_property_with_effects(self):
         """Test creating a Property with effects"""
@@ -185,24 +187,26 @@ class TestPin:
 
     def test_pin_creation(self):
         """Test creating a Pin"""
-        position = Position.model_validate([0.0, 0.0, 0.0])
-        name = Property(name="Name", value="VCC", at="(0, 0) 0")
-        number = Property(name="Number", value="1", at="(0, 0) 0")
+        Position.model_validate([0.0, 0.0, 0.0])
+        name = Property(name="Name", value="VCC", at="(0, 0, 0)")
+        number = Property(name="Number", value="1", at="(0, 0, 0)")
 
-        pin = Pin(
-            type=PinType.POWER_IN,
-            line=PinGraphic.LINE,
-            at=position,
-            length=2.54,
-            name=name,
-            number=number,
+        pin = Pin.model_validate(
+            {
+                "key": PinType.POWER_IN,
+                "_required": PinGraphic.LINE,
+                "at": [0.0, 0.0, 0.0],
+                "length": 2.54,
+                "name": {"_required": "VCC"},
+                "number": {"_required": "1"},
+            }
         )
 
         assert pin.type == PinType.POWER_IN
         assert pin.line == PinGraphic.LINE
         assert pin.length == 2.54
-        assert pin.name.value == "VCC"
-        assert pin.number.value == "1"
+        assert pin.name == "VCC"
+        assert pin.number == "1"
 
     def test_pin_types(self):
         """Test all pin types"""
@@ -256,9 +260,9 @@ class TestLibrarySymbol:
             lib_symbol.library == "test_symbol"
         )  # NamedModel uses the key as the library name
         assert lib_symbol.pin_numbers == "hide"
-        assert lib_symbol.exclude_from_sim == "yes"
-        assert lib_symbol.in_bom == "yes"
-        assert lib_symbol.on_board == "yes"
+        assert lib_symbol.exclude_from_sim is True
+        assert lib_symbol.in_bom is True
+        assert lib_symbol.on_board is True
 
 
 class TestWire:

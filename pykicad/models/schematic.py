@@ -3,15 +3,25 @@ from typing import Annotated, Any, Dict, List, Optional, Union
 
 from pydantic import BaseModel, BeforeValidator, Field, model_validator
 
+from .base import BaseListModel, NamedModel
+
 ColorType = tuple[int, int, int, int]
 
 
 def _get_points(points: list) -> List["Point"]:
-    return points["xy"]
+    if "xy" in points:
+        return points["xy"]
+    if "xys" in points:
+        return points["xys"]
+    return points
 
 
-def _get_required(prop: Dict[str, str]) -> str:
-    return prop["_required"]
+def _get_required(prop: Any) -> str:
+    if isinstance(prop, dict) and "_required" in prop:
+        return prop["_required"]
+    if isinstance(prop, Property):
+        return prop.value
+    return prop
 
 
 def _get_property(prop: Dict[str, Dict[str, str]]) -> Dict[str, str]:
@@ -28,24 +38,6 @@ def _correct_dict(symbol: Dict[str, Dict[str, str]]) -> Dict[str, str]:
     key = list(symbol.keys())[0]
     symbol[key]["key"] = key
     return symbol[key]
-
-
-class BaseListModel(BaseModel):
-    @model_validator(mode="before")
-    @classmethod
-    def convert(cls, data: list) -> Any:
-        var_names = cls.model_json_schema()["properties"].keys()
-        return dict(zip(var_names, data))
-
-
-class NamedModel(BaseModel):
-    @model_validator(mode="before")
-    @classmethod
-    def convert(cls, data: list) -> Any:
-        name = list(data.keys())[0]
-        content = data[name]
-        content.update({"name": name})
-        return content
 
 
 class StrokeType(str, Enum):
@@ -98,6 +90,16 @@ class Position(BaseListModel):
     x: float
     y: float
     angle: float
+
+    @model_validator(mode="before")
+    @classmethod
+    def parse_string(cls, data: Any) -> Any:
+        if isinstance(data, str):
+            cleaned = data.strip().replace("(", "").replace(")", "").replace(",", " ")
+            parts = [p for p in cleaned.split() if p]
+            if len(parts) >= 3:
+                return [float(parts[0]), float(parts[1]), float(parts[2])]
+        return data
 
 
 class Point(BaseModel):
@@ -167,9 +169,18 @@ class Pin(BaseModel):
 
 class SymbolUnit(BaseModel):
     name: str = Field(alias="key")
+    library: Optional[str] = None
     polyline: Optional[Polyline] = None
     rectangle: Optional[Rectangle] = None
     pins: List[Annotated[Pin, BeforeValidator(_correct_dict)]] = []
+
+    @model_validator(mode="before")
+    @classmethod
+    def accept_name(cls, data: Any) -> Any:
+        if isinstance(data, dict) and "key" not in data and "name" in data:
+            data = dict(data)
+            data["key"] = data["name"]
+        return data
 
 
 class LibrarySymbol(NamedModel):

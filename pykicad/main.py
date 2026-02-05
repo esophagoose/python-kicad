@@ -1,8 +1,11 @@
 import argparse
-from parser.kicad_sexp import read_in_schematic_from_kicad_sch
+from parser.kicad_sexp import (read_in_pcb_from_kicad_pcb,
+                               read_in_schematic_from_kicad_sch)
+
+import pykicad.models.pcb as pcb_types
 
 
-def main(filename: str):
+def read_kicad_sch(filename: str):
     schematic = read_in_schematic_from_kicad_sch(filename)
 
     print("\nKiCad Schematic Analysis:")
@@ -90,10 +93,110 @@ def main(filename: str):
     return schematic
 
 
+def read_kicad_pcb(filename: str):
+    pcb = read_in_pcb_from_kicad_pcb(filename)
+    print(f"PCB Version: {pcb.version}")
+    print(f"PCB Generator: {pcb.generator}")
+    if pcb.generator_version:
+        print(f"PCB Generator Version: {pcb.generator_version}")
+    if pcb.paper:
+        print(f"Paper: {pcb.paper}")
+    if pcb.general:
+        print("General:")
+        general = pcb.general
+        if hasattr(general, "thickness") and general.thickness is not None:
+            print(f"  Thickness: {general.thickness}")
+        if (
+            hasattr(general, "legacy_teardrops")
+            and general.legacy_teardrops is not None
+        ):
+            print(f"  Legacy Teardrops: {general.legacy_teardrops}")
+
+    # Layers info
+    if pcb.layers:
+        print(f"\nLayers ({len(pcb.layers)}):")
+        for i, layer in enumerate(pcb.layers):
+            print(
+                f"  {i+1}. Number: {layer.number}, Name: {layer.name}, Type: {layer.layer_type}, User Name: {getattr(layer, 'user_name', None)}"
+            )
+    else:
+        print("No layers found.")
+
+    # Nets info
+    if pcb.nets:
+        print(f"\nNets ({len(pcb.nets)}):")
+        for i, net in enumerate(pcb.nets[:5]):  # Show first 5 nets
+            print(f"  {i+1}. Code: {net.code}, Name: {net.name}")
+        if len(pcb.nets) > 5:
+            print(f"  ... ({len(pcb.nets) - 5} more nets)")
+
+    # Footprints info
+    if pcb.footprints:
+        print(f"\nFootprints ({len(pcb.footprints)}):")
+        for i, fp in enumerate(pcb.footprints[:3]):  # Show first 3 footprints
+            print(f"  {i+1}. Name: {fp.name}")
+            print(f"     Layer: {fp.layer}")
+            print(f"     UUID: {fp.uuid}")
+            if fp.at:
+                print(f"     At: {fp.at}")
+            print(f"     Pads: {len(fp.pads)}")
+            print(f"     Properties: {len(fp.properties)}")
+            print(f"     FP Texts: {len(fp.fp_texts)}")
+            print(f"     Embedded Fonts: {fp.embedded_fonts}")
+            print()
+        if len(pcb.footprints) > 3:
+            print(f"  ... ({len(pcb.footprints) - 3} more footprints)")
+
+    # Properties info
+    if pcb.properties:
+        print(f"\nProperties ({len(pcb.properties)}):")
+        for i, prop in enumerate(pcb.properties[:3]):
+            print(
+                f"  {i+1}. Key: {getattr(prop, 'key', None)}, Value: {getattr(prop, 'value', None)}"
+            )
+        if len(pcb.properties) > 3:
+            print(f"  ... ({len(pcb.properties) - 3} more properties)")
+
+    # Setup info
+    if pcb.setup:
+        print("\nSetup:")
+        setup = pcb.setup
+        if (
+            hasattr(setup, "pad_to_mask_clearance")
+            and setup.pad_to_mask_clearance is not None
+        ):
+            print(f"  Pad to Mask Clearance: {setup.pad_to_mask_clearance}")
+        if (
+            hasattr(setup, "allow_soldermask_bridges_in_footprints")
+            and setup.allow_soldermask_bridges_in_footprints is not None
+        ):
+            print(
+                f"  Allow Soldermask Bridges: {setup.allow_soldermask_bridges_in_footprints}"
+            )
+        if hasattr(setup, "tenting") and setup.tenting is not None:
+            print(f"  Tenting: {setup.tenting}")
+        if hasattr(setup, "pcbplotparams") and setup.pcbplotparams is not None:
+            params = setup.pcbplotparams
+            print("  PCB Plot Params:")
+            for key, value in params.__dict__.items():
+                print(f"    {key}: {value}")
+
+    if pcb.embedded_fonts is not None:
+        print(f"\nEmbedded Fonts: {pcb.embedded_fonts}")
+
+    return pcb
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(
         description="Parse and display schematic information."
     )
-    parser.add_argument("filename", type=str, help="Path to the schematic file.")
+    parser.add_argument("filename", type=str, help="Path to the Kicad file.")
     args = parser.parse_args()
-    sch = main(args.filename)
+
+    if args.filename.strip().endswith(".kicad_sch"):
+        sch = read_kicad_sch(args.filename)
+    elif args.filename.strip().endswith(".kicad_pcb"):
+        pcb = read_kicad_pcb(args.filename)
+    else:
+        raise ValueError(f"Unsupported file extension: {args.filename}")

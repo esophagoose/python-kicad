@@ -2,6 +2,7 @@ import pytest
 
 from pykicad.parser.kicad_sexp import (_normalized_bools, _parse_all_strings,
                                        _strip_single_element_lists, parse_sexp,
+                                       read_in_pcb_from_kicad_pcb,
                                        read_in_schematic_from_kicad_sch)
 
 
@@ -117,6 +118,12 @@ class TestParse:
         """Test parsing when all items are lists"""
         result = parse_sexp([["key1", "value1"], ["key2", "value2"]])
         assert result == {"key1": "value1", "key2": "value2"}
+
+    def test_numeric_first_list_items(self):
+        """Test parsing when list items start with numbers (arrays)"""
+        sexp = [[0, "F.Cu", "signal"], [2, "B.Cu", "signal"]]
+        result = parse_sexp(sexp)
+        assert result == sexp
 
     def test_duplicate_keys(self):
         """Test parsing with duplicate keys (should create pluralized key)"""
