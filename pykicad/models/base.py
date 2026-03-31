@@ -3,6 +3,15 @@ from typing import Any, Dict
 from pydantic import BaseModel, model_validator
 
 
+class Point(BaseModel):
+    x: float
+    y: float
+
+    @model_validator(mode="before")
+    @classmethod
+    def convert(cls, data: Any) -> Any:
+        return {"x": data[0], "y": data[1]}
+
 class BaseListModel(BaseModel):
     @model_validator(mode="before")
     @classmethod

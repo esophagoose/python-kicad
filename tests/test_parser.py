@@ -199,3 +199,49 @@ class TestParseKiCadSch:
                 assert hasattr(label, "fields_autoplaced")
                 assert hasattr(label, "effects")
                 assert hasattr(label, "uuid")
+
+
+class TestParseKiCadPcb:
+    """Regression tests for modern KiCad PCB parsing"""
+
+    def test_parse_modern_pad_token_with_flags_and_oval_drill(self):
+        """Pads with flags and oval drills should normalize without losing data"""
+        sexp = [
+            "pad",
+            "2",
+            "thru_hole",
+            "oval",
+            ["at", 22, 4.8, 90],
+            ["size", 2.286, 1.524],
+            ["drill", "oval", 1.5, 1, ["offset", 0.2, 0.1]],
+            ["property", "pad_prop_castellated"],
+            ["layers", "*.Cu", "*.Mask"],
+            "remove_unused_layers",
+            "keep_end_layers",
+            ["die_length", 1],
+            ["tstamp", "1a2f72d1-0b36-4610-afc4-4ad1660d5d3b"],
+        ]
+
+        result = parse_sexp(sexp)
+
+        assert result["pad"]["_requireds"] == ["2", "thru_hole", "oval"]
+        assert result["pad"]["drill"]["_requireds"] == ["oval", 1.5, 1]
+        assert result["pad"]["drill"]["offset"] == [0.2, 0.1]
+        assert result["pad"]["layers"] == ["*.Cu", "*.Mask"]
+        assert result["pad"]["remove_unused_layers"] == "yes"
+        assert result["pad"]["keep_end_layers"] == "yes"
+
+    def test_parse_board_with_all_primitives(self):
+        """A modern board fixture should parse into a typed PCB object"""
+        pcb = read_in_pcb_from_kicad_pcb(
+            "kiutils/tests/testdata/board/test_boardWithAllPrimitives"
+        )
+
+        assert pcb.version == 20211014
+        assert pcb.generator == "pcbnew"
+        assert pcb.setup is not None
+        assert len(pcb.footprints) == 3
+        assert len(pcb.graphic_items) >= 5
+        assert len(pcb.tracks) >= 20
+        assert len(pcb.zones) == 2
+        assert len(pcb.groups) == 1

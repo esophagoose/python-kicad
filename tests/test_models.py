@@ -1,5 +1,9 @@
 import pytest
 
+from pykicad.models.pcb import (Arc, Footprint, GraphicRect, Group, Hatch,
+                                Pad, PadDrill, PcbPlotParams, Segment,
+                                Setup, Stackup, StackupLayer, TrackVia, Zone,
+                                ZoneFill)
 from pykicad.models.schematic import (Effects, Fill, FillType, Font, FontSize,
                                       Junction, Justify, Label, LibrarySymbol,
                                       Pin, PinGraphic, PinType, Point, Points,
@@ -435,3 +439,156 @@ class TestSchematic:
         assert StrokeType.DASH == "dash"
         assert StrokeType.DASHDOT == "dashdot"
         assert StrokeType.DOT == "dot"
+
+
+class TestPcbModels:
+    """Test modern KiCad PCB model coercion"""
+
+    def test_setup_with_stackup_and_plot_params(self):
+        """Setup should validate stackup layers and plot settings"""
+        setup = Setup.model_validate(
+            {
+                "stackup": {
+                    "layers": [
+                        {
+                            "_requireds": ["F.Cu", 0],
+                            "type": "copper",
+                            "thickness": 0.035,
+                        },
+                        {
+                            "_requireds": ["dielectric 1", 1],
+                            "type": "core",
+                            "thickness": 1.51,
+                            "material": "FR4",
+                            "epsilon_r": 4.5,
+                            "loss_tangent": 0.02,
+                        },
+                    ],
+                    "copper_finish": "HAL lead-free",
+                    "dielectric_constraints": "no",
+                    "edge_connector": "bevelled",
+                },
+                "pad_to_mask_clearance": 1,
+                "pcbplotparams": {
+                    "layerselection": "0x00010fc_ffffffff",
+                    "plotframeref": False,
+                    "outputformat": 0,
+                },
+            }
+        )
+
+        assert isinstance(setup.stackup, Stackup)
+        assert len(setup.stackup.layers) == 2
+        assert isinstance(setup.pcbplotparams, PcbPlotParams)
+        assert setup.stackup.layers[0].name == "F.Cu"
+        assert setup.stackup.layers[1].material == "FR4"
+
+    def test_pad_with_oval_drill_and_flags(self):
+        """Pads should coerce mixed positional fields, drills, and flags"""
+        pad = Pad.model_validate(
+            {
+                "2": {
+                    "_requireds": ["thru_hole", "oval"],
+                    "at": [22, 4.8, 90],
+                    "size": [2.286, 1.524],
+                    "drill": {"_requireds": ["oval", 1.5, 1], "offset": [0.2, 0.1]},
+                    "layers": ["*.Cu", "*.Mask"],
+                    "remove_unused_layers": "yes",
+                    "keep_end_layers": "yes",
+                }
+            }
+        )
+
+        assert pad.number == "2"
+        assert pad.pad_type == "thru_hole"
+        assert pad.shape == "oval"
+        assert isinstance(pad.drill, PadDrill)
+        assert pad.drill.shape == "oval"
+        assert pad.drill.width == 1.5
+        assert pad.drill.height == 1
+        assert pad.drill.offset.x == 0.2
+        assert pad.remove_unused_layers is True
+        assert pad.keep_end_layers is True
+
+    def test_tracks_graphics_zone_and_group_models(self):
+        """Tracks, graphics, zones, and groups should validate typed fields"""
+        segment = Segment.model_validate(
+            {
+                "start": [124.6875, 110.7875],
+                "end": [125.9625, 109.5125],
+                "width": 0.25,
+                "layer": "F.Cu",
+                "net": 0,
+                "locked": "yes",
+            }
+        )
+        via = TrackVia.model_validate(
+            {
+                "_required": "blind",
+                "at": [172, 98.15],
+                "size": 0.8,
+                "drill": 0.4,
+                "layers": ["F.Cu", "B.Cu"],
+                "remove_unused_layers": "yes",
+                "keep_end_layers": "yes",
+                "free": "yes",
+                "net": 0,
+            }
+        )
+        graphic = GraphicRect.model_validate(
+            {
+                "locked": "yes",
+                "start": [147.025, 116.75],
+                "end": [157.925, 105.85],
+                "layer": "F.Cu",
+                "width": 0.2,
+                "fill": "none",
+            }
+        )
+        zone = Zone.model_validate(
+            {
+                "locked": "yes",
+                "net": 4,
+                "net_name": "/HIER_LABEL",
+                "layers": ["F.Cu", "In18.Cu", "In21.Cu"],
+                "name": "test",
+                "hatch": {"_requireds": ["full", 0.508]},
+                "min_thickness": 0.254,
+                "filled_areas_thickness": "no",
+                "fill": {
+                    "_required": "yes",
+                    "mode": "hatch",
+                    "thermal_gap": 0.508,
+                    "thermal_bridge_width": 0.508,
+                },
+                "polygon": {
+                    "pts": {
+                        "xys": [
+                            [170.375, 133],
+                            [155.55, 133],
+                            [155.55, 130],
+                        ]
+                    }
+                },
+            }
+        )
+        group = Group.model_validate(
+            {
+                "_required": "Testgroup, locked",
+                "locked": "yes",
+                "id": "e0de2bab-8c83-4a7c-aa08-f6e63338fc80",
+                "members": [
+                    "18f33c15-2d89-4304-9c8f-98c3582bdb83",
+                    "4255abab-787c-46e3-9144-7ad5270c0729",
+                ],
+            }
+        )
+
+        assert segment.locked is True
+        assert via.via_type == "blind"
+        assert via.keep_end_layers is True
+        assert graphic.layer == "F.Cu"
+        assert isinstance(zone.hatch, Hatch)
+        assert isinstance(zone.fill, ZoneFill)
+        assert zone.layers == ["F.Cu", "In18.Cu", "In21.Cu"]
+        assert group.name == "Testgroup, locked"

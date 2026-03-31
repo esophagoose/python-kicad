@@ -8,6 +8,21 @@ import pykicad.models.pcb as pcb_types
 import pykicad.models.schematic as sch_types
 
 
+BARE_FLAGS = {
+    "bold",
+    "embedded_fonts",
+    "fields_autoplaced",
+    "free",
+    "hide",
+    "italic",
+    "keep_text_aligned",
+    "keep_end_layers",
+    "locked",
+    "remove_unused_layers",
+    "unlocked",
+}
+
+
 def _plural(word: str) -> str:
     if word in ["xy"]:
         return word
@@ -41,12 +56,19 @@ def _normalized_bools(sexp: List) -> List:
     # Some booleans are default False and True if the name is present
     # Other booleans have the subsequent value be yes or no
     # This function normalizes to yes or no to work with the parser
-    BOOLEANS = ["hide"]
-    for boolean in BOOLEANS:
-        if boolean in sexp:
-            i = sexp.index(boolean)
+    seen_flags = set()
+    for i, item in enumerate(sexp):
+        if isinstance(item, list) and len(item) == 1 and item[0] in BARE_FLAGS:
+            sexp[i] = [item[0], "yes"]
+            seen_flags.add(item[0])
+            continue
+
+        if isinstance(item, str) and item in BARE_FLAGS:
+            if item in seen_flags:
+                continue
             if len(sexp) <= i + 1 or sexp[i + 1] not in ["yes", "no"]:
-                sexp[i] = [boolean, "yes"]
+                sexp[i] = [item, "yes"]
+                seen_flags.add(item)
     return sexp
 
 
@@ -60,8 +82,8 @@ def _strip_single_element_lists(sexp: List) -> List:
 
 
 def parse_sexp(sexp: List) -> Dict:
-    sexp = _normalized_bools(sexp)
     sexp = _strip_single_element_lists(sexp)
+    sexp = _normalized_bools(sexp)
     is_list_items = [isinstance(s, list) for s in sexp]
     first = is_list_items.index(True) if True in is_list_items else None
 
@@ -70,18 +92,20 @@ def parse_sexp(sexp: List) -> Dict:
     elif not any(is_list_items):
         # Nothing is a list, so parse the values
         return _parse_all_strings(sexp)
-    elif not is_list_items[0] and all(is_list_items[1:]):
-        # First values is string and the rest are lists
-        # Named object where the first value is the name and the rest are the content
-        return {sexp[0]: parse_sexp(sexp[1:])}
-    elif first is not None and first > 1 and all(is_list_items[first:]):
-        # Sometimes objects have required fields that aren't key, value pairs
-        # First value is the name of the object, then the args are strings
-        # and the remaining lists are key value pairs
+    elif not is_list_items[0] and any(is_list_items[1:]):
+        # Named objects can mix positional scalars and nested key/value lists.
+        # Normalize every scalar child into a repeated `_required` token so
+        # downstream parsing retains both positional values and nested content.
         for i, item in enumerate(sexp[1:]):
-            if isinstance(item, str):
+            if not isinstance(item, list):
                 sexp[i + 1] = ["_required", item]
         return {sexp[0]: parse_sexp(sexp[1:])}
+    elif is_list_items.count(True) >= 2 and is_list_items.count(False) >= 1:
+        # Some board structures interleave bare markers between nested child
+        # lists, for example `(filled_polygon (layer ...) island (pts ...))`.
+        # Convert those bare markers into `_required` tokens and parse again.
+        sexp = [item if isinstance(item, list) else ["_required", item] for item in sexp]
+        return parse_sexp(sexp)
     elif all(is_list_items):
         # If all items are lists, then convert to key value pairs
         # Some lists (e.g. pcb layers) are arrays of numeric-first items.
@@ -102,7 +126,10 @@ def parse_sexp(sexp: List) -> Dict:
                 name = _plural(item[0])
                 if name not in result:
                     result[name] = []
-                result[name].append(parse_sexp(item[1:]))
+                parsed_item = parse_sexp(item[1:])
+                if item[0] == "_required" and isinstance(parsed_item, list) and len(parsed_item) == 1:
+                    parsed_item = parsed_item[0]
+                result[name].append(parsed_item)
             elif not any(is_list_item):
                 result.update(_parse_all_strings(item))
             else:

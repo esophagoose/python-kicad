@@ -3,7 +3,7 @@ from typing import Annotated, Any, Dict, List, Optional, Union
 
 from pydantic import BaseModel, BeforeValidator, Field, model_validator
 
-from .base import BaseListModel, NamedModel
+from .base import BaseListModel, NamedModel, Point
 
 ColorType = tuple[int, int, int, int]
 
@@ -100,16 +100,6 @@ class Position(BaseListModel):
             if len(parts) >= 3:
                 return [float(parts[0]), float(parts[1]), float(parts[2])]
         return data
-
-
-class Point(BaseModel):
-    x: float
-    y: float
-
-    @model_validator(mode="before")
-    @classmethod
-    def convert(cls, data: Any) -> Any:
-        return {"x": data[0], "y": data[1]}
 
 
 class Points(BaseModel):
