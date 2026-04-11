@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import enum
+from pathlib import Path
 from typing import Annotated, Any, Dict, List, Literal, Optional, Union
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
@@ -242,15 +243,39 @@ class Setup(PcbModel):
     pad_to_paste_clearance: Optional[float] = None
     pad_to_paste_clearance_ratio: Optional[float] = None
     allow_soldermask_bridges_in_footprints: Optional[bool] = None
-    tenting: Optional[List[str]] = None
+    tenting: Optional["BoardSideSettings"] = None
+    covering: Optional["BoardSideSettings"] = None
+    plugging: Optional["BoardSideSettings"] = None
+    capping: Optional[bool] = None
+    filling: Optional[bool] = None
     aux_axis_origin: Optional[Point] = None
     grid_origin: Optional[Point] = None
     pcbplotparams: Optional[PcbPlotParams] = None
 
 
 class Net(BaseListModel):
-    code: int
+    code: Optional[int] = None
     name: str
+
+    @model_validator(mode="before")
+    @classmethod
+    def convert(cls, data: Any) -> Any:
+        if isinstance(data, str):
+            return {"name": data}
+        if isinstance(data, int):
+            return {"code": data, "name": str(data)}
+        if isinstance(data, dict):
+            data = dict(data)
+            required = _required_values(data)
+            if required:
+                if isinstance(required[0], int):
+                    data.setdefault("code", required[0])
+                    if len(required) > 1:
+                        data.setdefault("name", str(required[1]))
+                else:
+                    data.setdefault("name", str(required[0]))
+            return data
+        return super().convert(data)
 
 
 class Property(PcbModel):
@@ -329,8 +354,33 @@ class FpText(PcbModel):
 
 
 class NetRef(BaseListModel):
-    code: int
-    name: str
+    code: Optional[int] = None
+    name: Optional[str] = None
+
+    @model_validator(mode="before")
+    @classmethod
+    def convert(cls, data: Any) -> Any:
+        if isinstance(data, str):
+            return {"name": data}
+        if isinstance(data, int):
+            return {"code": data}
+        if isinstance(data, dict):
+            data = dict(data)
+            required = _required_values(data)
+            if required:
+                if isinstance(required[0], int):
+                    data.setdefault("code", required[0])
+                    if len(required) > 1:
+                        data.setdefault("name", str(required[1]))
+                else:
+                    data.setdefault("name", str(required[0]))
+            return data
+        return super().convert(data)
+
+
+class BoardSideSettings(PcbModel):
+    front: Optional[bool] = None
+    back: Optional[bool] = None
 
 
 class PadDrill(PcbModel):
@@ -466,6 +516,7 @@ class Pad(PcbModel):
 
 class Footprint(PcbModel):
     name: str
+    description: Optional[str] = Field(default=None, alias="descr")
     layer: Optional[str] = None
     at: Optional[Position] = None
     properties: List[Property] = Field(default_factory=list)
@@ -477,6 +528,8 @@ class Footprint(PcbModel):
     fp_polies: List[PolyPrimitive] = Field(default_factory=list)
     pads: List[Pad] = Field(default_factory=list)
     embedded_fonts: Optional[bool] = None
+    exclude_from_bom: Optional[bool] = None
+    exclude_from_pos_files: Optional[bool] = None
     tedit: Optional[str] = None
     tstamp: Optional[str] = None
 
@@ -578,7 +631,7 @@ class Segment(PcbModel):
     end: Point
     width: float
     layer: str
-    net: int
+    net: Optional[Union[int, str]] = None
     locked: Optional[bool] = None
     tstamp: Optional[str] = None
 
@@ -592,9 +645,13 @@ class TrackVia(PcbModel):
     layers: List[str] = Field(default_factory=list)
     remove_unused_layers: Optional[bool] = None
     keep_end_layers: Optional[bool] = None
+    zone_layer_connections: Optional[bool] = None
+    untented_top: Optional[bool] = None
+    untented_bottom: Optional[bool] = None
+    solder_mask_margin: Optional[float] = None
     free: Optional[bool] = None
     locked: Optional[bool] = None
-    net: Optional[int] = None
+    net: Optional[Union[int, str]] = None
     tstamp: Optional[str] = None
 
     @model_validator(mode="before")
@@ -627,7 +684,7 @@ class Arc(PcbModel):
     end: Point
     width: float
     layer: str
-    net: int
+    net: Optional[Union[int, str]] = None
     locked: Optional[bool] = None
     tstamp: Optional[str] = None
 
@@ -694,8 +751,8 @@ class ZoneFill(PcbModel):
 
 
 class Zone(PcbModel):
-    net: int
-    net_name: str
+    net: Optional[Union[int, str]] = None
+    net_name: Optional[str] = None
     name: Optional[str] = None
     layer: Optional[str] = None
     layers: List[str] = Field(default_factory=list)
@@ -719,6 +776,8 @@ class Zone(PcbModel):
                     data["layers"] = [data["layers"]]
             elif "layer" in data:
                 data["layers"] = [data["layer"]]
+            if "net_name" not in data and isinstance(data.get("net"), str):
+                data["net_name"] = data["net"]
             if "polygon" in data:
                 data["polygon"] = _extract_points(data["polygon"])
             return data
@@ -808,3 +867,39 @@ class Pcb(PcbModel):
             data["tracks"] = tracks
 
         return data
+
+    def to_svg(
+        self,
+        *,
+        padding: float = 10.0,
+        background: str = "#ffffff",
+        include_text: bool = True,
+    ) -> str:
+        from pykicad.svg import pcb_to_svg
+
+        return pcb_to_svg(
+            self,
+            padding=padding,
+            background=background,
+            include_text=include_text,
+        )
+
+    def write_svg(
+        self,
+        path: str | Path,
+        *,
+        padding: float = 10.0,
+        background: str = "#ffffff",
+        include_text: bool = True,
+        encoding: str = "utf-8",
+    ) -> Path:
+        output_path = Path(path)
+        output_path.write_text(
+            self.to_svg(
+                padding=padding,
+                background=background,
+                include_text=include_text,
+            ),
+            encoding=encoding,
+        )
+        return output_path
