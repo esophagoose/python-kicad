@@ -34,32 +34,24 @@ def _required_values(data: Dict[str, Any]) -> List[Any]:
     return [_flatten_scalar(value) for value in values]
 
 
-def _ensure_list(value: Any) -> List[Any]:
-    if value is None:
-        return []
-    if isinstance(value, list):
-        if value and all(not isinstance(item, (dict, list)) for item in value):
-            return [value]
-        return value
-    return [value]
-
-
-def _pop_many(data: Dict[str, Any], *keys: str) -> List[Any]:
-    items: List[Any] = []
-    for key in keys:
-        if key in data:
-            items.extend(_ensure_list(data.pop(key)))
-    return items
-
-
 def _extract_points(data: Any) -> List[Point]:
     if isinstance(data, dict):
         if "pts" in data:
             return _extract_points(data["pts"])
         if "xy" in data:
-            return [Point.model_validate(item) for item in _ensure_list(data["xy"])]
+            xy_items = data["xy"]
+            if not isinstance(xy_items, list):
+                xy_items = [xy_items]
+            elif xy_items and all(not isinstance(item, (dict, list, BaseModel)) for item in xy_items):
+                xy_items = [xy_items]
+            return [Point.model_validate(item) for item in xy_items]
         if "xys" in data:
-            return [Point.model_validate(item) for item in _ensure_list(data["xys"])]
+            xy_items = data["xys"]
+            if not isinstance(xy_items, list):
+                xy_items = [xy_items]
+            elif xy_items and all(not isinstance(item, (dict, list, BaseModel)) for item in xy_items):
+                xy_items = [xy_items]
+            return [Point.model_validate(item) for item in xy_items]
     if isinstance(data, list):
         return [Point.model_validate(item) for item in data]
     return []
@@ -181,16 +173,6 @@ class Stackup(PcbModel):
     castellated_pads: Optional[bool] = None
     edge_plating: Optional[bool] = None
 
-    @model_validator(mode="before")
-    @classmethod
-    def convert(cls, data: Any) -> Any:
-        if isinstance(data, dict):
-            data = dict(data)
-            layers = _pop_many(data, "layer", "layers")
-            if layers:
-                data["layers"] = layers
-        return data
-
 
 class PcbPlotParams(PcbModel):
     layerselection: Optional[Union[str, int]] = None
@@ -288,32 +270,6 @@ class Property(PcbModel):
     hide: Optional[bool] = None
     unlocked: Optional[bool] = None
 
-    @model_validator(mode="before")
-    @classmethod
-    def convert(cls, data: Any) -> Any:
-        if isinstance(data, list):
-            return {"name": data[0], "value": data[1]}
-        if isinstance(data, dict):
-            data = dict(data)
-            unknown_keys = [key for key in data if key not in cls.model_fields]
-            if len(unknown_keys) == 1 and "name" not in data:
-                key = unknown_keys[0]
-                value = data[key]
-                if isinstance(value, dict):
-                    data = dict(value)
-                    data["name"] = key
-                else:
-                    return {"name": key, "value": value}
-            required = _required_values(data)
-            if required:
-                data.setdefault("name", required[0])
-            if len(required) > 1:
-                data.setdefault("value", required[1])
-            elif "value" not in data and "_required" in data:
-                data["value"] = data["_required"]
-            return data
-        return data
-
 
 class FpText(PcbModel):
     name: str
@@ -323,34 +279,6 @@ class FpText(PcbModel):
     layer: Optional[str] = None
     tstamp: Optional[str] = None
     effects: Optional[Effects] = None
-
-    @model_validator(mode="before")
-    @classmethod
-    def convert(cls, data: Any) -> Any:
-        if isinstance(data, dict):
-            data = dict(data)
-            if len(data) == 1:
-                key = next(iter(data.keys()))
-                value = next(iter(data.values()))
-                if isinstance(value, dict):
-                    data = dict(value)
-                    data["name"] = key
-            elif "name" not in data:
-                for key in ("reference", "value", "user"):
-                    if key in data and isinstance(data[key], dict):
-                        value = data[key]
-                        data = dict(value)
-                        data["name"] = key
-                        break
-            required = _required_values(data)
-            if required:
-                data.setdefault("name", required[0])
-            if len(required) > 1:
-                data.setdefault("value", required[1])
-            elif "value" not in data and "_required" in data:
-                data["value"] = data["_required"]
-            return data
-        return data
 
 
 class NetRef(BaseListModel):
@@ -502,89 +430,26 @@ class Pad(PcbModel):
     net: Optional[NetRef] = None
     tstamp: Optional[str] = None
 
-    @model_validator(mode="before")
-    @classmethod
-    def convert(cls, data: Any) -> Any:
-        keyed_number = False
-        if isinstance(data, dict):
-            if len(data) == 1:
-                key = next(iter(data.keys()))
-                value = next(iter(data.values()))
-                if isinstance(value, dict) and key not in cls.model_fields:
-                    data = dict(value)
-                    data["number"] = key
-                    keyed_number = True
-                else:
-                    data = dict(data)
-            else:
-                data = dict(data)
-
-            required = _required_values(data)
-            if "number" not in data and required:
-                data["number"] = str(required[0])
-            if keyed_number:
-                if "pad_type" not in data and required:
-                    data["pad_type"] = str(required[0])
-                if "shape" not in data and len(required) > 1:
-                    data["shape"] = str(required[1])
-            else:
-                if "pad_type" not in data and len(required) > 1:
-                    data["pad_type"] = str(required[1])
-                if "shape" not in data and len(required) > 2:
-                    data["shape"] = str(required[2])
-            if "layers" in data and isinstance(data["layers"], str):
-                data["layers"] = [data["layers"]]
-            return data
-        return data
-
 
 class Footprint(PcbModel):
     name: str
     description: Optional[str] = Field(default=None, alias="descr")
     layer: Optional[str] = None
     at: Optional[Position] = None
-    properties: List[Property] = Field(default_factory=list)
-    fp_texts: List[FpText] = Field(default_factory=list)
-    fp_lines: List[LinePrimitive] = Field(default_factory=list)
-    fp_rects: List[RectPrimitive] = Field(default_factory=list)
-    fp_arcs: List[ArcPrimitive] = Field(default_factory=list)
-    fp_circles: List[CirclePrimitive] = Field(default_factory=list)
-    fp_polies: List[PolyPrimitive] = Field(default_factory=list)
+    property: List[Property] = Field(default_factory=list)
+    fp_text: List[FpText] = Field(default_factory=list)
+    fp_line: List[LinePrimitive] = Field(default_factory=list)
+    fp_rect: List[RectPrimitive] = Field(default_factory=list)
+    fp_arc: List[ArcPrimitive] = Field(default_factory=list)
+    fp_circle: List[CirclePrimitive] = Field(default_factory=list)
+    fp_poly: List[PolyPrimitive] = Field(default_factory=list)
     pads: List[Pad] = Field(default_factory=list)
     embedded_fonts: Optional[bool] = None
     exclude_from_bom: Optional[bool] = None
     exclude_from_pos_files: Optional[bool] = None
     tedit: Optional[str] = None
     tstamp: Optional[str] = None
-
-    @model_validator(mode="before")
-    @classmethod
-    def convert(cls, data: Any) -> Any:
-        if isinstance(data, dict):
-            data = dict(data)
-            unknown_items = [
-                (key, value)
-                for key, value in data.items()
-                if key not in cls.model_fields and isinstance(value, dict)
-            ]
-            if len(unknown_items) == 1 and "name" not in data:
-                key, value = unknown_items[0]
-                data = dict(value)
-                data["name"] = key
-            required = _required_values(data)
-            if required:
-                data.setdefault("name", required[0])
-
-            data["properties"] = _pop_many(data, "property", "properties")
-            data["fp_texts"] = _pop_many(data, "fp_text", "fp_texts")
-            data["fp_lines"] = _pop_many(data, "fp_line", "fp_lines")
-            data["fp_rects"] = _pop_many(data, "fp_rect", "fp_rects")
-            data["fp_arcs"] = _pop_many(data, "fp_arc", "fp_arcs")
-            data["fp_circles"] = _pop_many(data, "fp_circle", "fp_circles")
-            data["fp_polies"] = _pop_many(data, "fp_poly", "fp_polies")
-            data["pads"] = _pop_many(data, "pad", "pads")
-            return data
-        return data
+    uuid: Optional[str] = None
 
 
 class GraphicText(PcbModel):
@@ -658,6 +523,7 @@ class Segment(PcbModel):
     net: Optional[Union[int, str]] = None
     locked: Optional[bool] = None
     tstamp: Optional[str] = None
+    uuid: Optional[str] = None
 
 
 class TrackVia(PcbModel):
@@ -677,28 +543,6 @@ class TrackVia(PcbModel):
     locked: Optional[bool] = None
     net: Optional[Union[int, str]] = None
     tstamp: Optional[str] = None
-
-    @model_validator(mode="before")
-    @classmethod
-    def convert(cls, data: Any) -> Any:
-        if isinstance(data, dict):
-            data = dict(data)
-            unknown_items = [
-                (key, value)
-                for key, value in data.items()
-                if key not in cls.model_fields and key != "_track_type" and isinstance(value, dict)
-            ]
-            if len(unknown_items) == 1:
-                key, value = unknown_items[0]
-                data = dict(value)
-                data["via_type"] = key
-            required = _required_values(data)
-            if required:
-                data.setdefault("via_type", required[0])
-            if "layers" in data and isinstance(data["layers"], str):
-                data["layers"] = [data["layers"]]
-            return data
-        return data
 
 
 class Arc(PcbModel):
@@ -747,7 +591,7 @@ class ConnectPads(PcbModel):
 
 
 class ZoneFill(PcbModel):
-    yes: bool = Field(alias="_required")
+    yes: bool = True
     mode: Optional[str] = None
     thermal_gap: Optional[float] = None
     thermal_bridge_width: Optional[float] = None
@@ -768,8 +612,14 @@ class ZoneFill(PcbModel):
     def convert(cls, data: Any) -> Any:
         if isinstance(data, dict):
             data = dict(data)
-            if "_required" not in data and "_requireds" not in data:
-                data["_required"] = "yes"
+            if "_required" in data and "yes" not in data:
+                data["yes"] = data.pop("_required")
+            elif "_requireds" in data and "yes" not in data:
+                requireds = data.pop("_requireds")
+                if requireds:
+                    data["yes"] = requireds[0]
+            elif "yes" not in data:
+                data["yes"] = "yes"
             return data
         return data
 
@@ -815,27 +665,6 @@ class Group(PcbModel):
     uuid: Optional[str] = None
     members: List[str] = Field(default_factory=list)
 
-    @model_validator(mode="before")
-    @classmethod
-    def convert(cls, data: Any) -> Any:
-        if isinstance(data, dict):
-            data = dict(data)
-            if len(data) == 1:
-                key = next(iter(data.keys()))
-                value = next(iter(data.values()))
-                if isinstance(value, dict):
-                    data = dict(value)
-                    data.setdefault("name", key)
-            required = _required_values(data)
-            if required:
-                data.setdefault("name", required[0])
-            if "id" not in data and "uuid" in data:
-                data["id"] = data["uuid"]
-            if "members" in data and isinstance(data["members"], str):
-                data["members"] = [data["members"]]
-            return data
-        return data
-
 
 class Pcb(PcbModel):
     version: int
@@ -844,53 +673,15 @@ class Pcb(PcbModel):
     general: Optional[General] = None
     paper: Optional[str] = None
     layers: List[Layer] = Field(default_factory=list)
-    setup: Optional[Setup] = None
-    properties: List[Property] = Field(default_factory=list)
-    nets: List[Net] = Field(default_factory=list)
-    footprints: List[Footprint] = Field(default_factory=list)
-    graphic_items: List[GraphicItem] = Field(default_factory=list)
-    tracks: List[TrackItem] = Field(default_factory=list)
+    # setup: Optional[Setup] = None
+    property: List[Property] = Field(default_factory=list)
+    net: List[Net] = Field(default_factory=list)
+    footprint: List[Footprint] = Field(default_factory=list)
+    graphic_item: List[GraphicItem] = Field(default_factory=list)
+    track: List[TrackItem] = Field(default_factory=list)
     embedded_fonts: Optional[bool] = None
-    zones: List[Zone] = Field(default_factory=list)
-    groups: List[Group] = Field(default_factory=list)
-
-    @model_validator(mode="before")
-    @classmethod
-    def convert(cls, data: Any) -> Any:
-        if isinstance(data, dict):
-            data = dict(data)
-
-            data["properties"] = _pop_many(data, "property", "properties")
-            data["nets"] = _pop_many(data, "net", "nets")
-            data["footprints"] = _pop_many(data, "footprint", "footprints")
-            data["zones"] = _pop_many(data, "zone", "zones")
-            data["groups"] = _pop_many(data, "group", "groups")
-
-            graphics: List[Dict[str, Any]] = []
-            for token in ("gr_text", "gr_line", "gr_rect", "gr_circle", "gr_arc", "gr_poly"):
-                plural = f"{token}ies" if token.endswith("y") else f"{token}s"
-                for item in _pop_many(data, token, plural):
-                    if isinstance(item, dict):
-                        item = dict(item)
-                    else:
-                        item = {"value": item}
-                    item["_graphic_type"] = token
-                    graphics.append(item)
-            data["graphic_items"] = graphics
-
-            tracks: List[Dict[str, Any]] = []
-            for token in ("segment", "via", "arc"):
-                plural = f"{token}s"
-                for item in _pop_many(data, token, plural):
-                    if isinstance(item, dict):
-                        item = dict(item)
-                    else:
-                        item = {"value": item}
-                    item["_track_type"] = token
-                    tracks.append(item)
-            data["tracks"] = tracks
-
-        return data
+    zone: List[Zone] = Field(default_factory=list)
+    group: List[Group] = Field(default_factory=list)
 
     def to_svg(
         self,

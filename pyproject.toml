@@ -1,6 +1,6 @@
 [project]
 name = "pykicad"
-version = "0.3.6"
+version = "0.4"
 description = "Python library for KiCad Files"
 readme = "README.md"
 requires-python = ">=3.9"
@@ -8,10 +8,6 @@ dependencies = [
     "simp_sexp>=0.3.0",
     "pydantic>=2.10.6",
 ]
-
-[project.scripts]
-kicad-pcb-to-json = "scripts.kicad_pcb_to_json:main"
-json-to-kicad-pcb = "scripts.json_to_kicad_pcb:main"
 
 [build-system]
 requires = ["setuptools>=61.0", "wheel"]

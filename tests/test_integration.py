@@ -3,9 +3,7 @@ from pathlib import Path
 
 from pykicad.models.pcb import Pcb
 from pykicad.models.schematic import Schematic
-from pykicad.parser.kicad_sexp import (read_in_schematic_from_kicad_sch,
-                                       read_in_schematic_from_string,
-                                       read_in_pcb_from_kicad_pcb)
+from pykicad.parser.declarative import read_from_file, read_from_string
 from tests._pcb_examples import STM32F4_REV2_PCB_PATH
 
 
@@ -29,7 +27,7 @@ class TestIntegration:
 
     def test_parse_sample_schematic_integration(self):
         """Test parsing the complete sample schematic file"""
-        schematic = read_in_schematic_from_kicad_sch("testdata/sample.kicad_sch")
+        schematic = read_from_file("testdata/sample.kicad_sch")
 
         # Verify it's a valid Schematic object
         assert isinstance(schematic, Schematic)
@@ -51,12 +49,12 @@ class TestIntegration:
     def test_error_handling_invalid_content(self):
         """Test error handling with invalid content"""
         with pytest.raises(Exception):
-            read_in_schematic_from_string("invalid content")
+            read_from_string("invalid content")
 
     def test_error_handling_empty_content(self):
         """Test error handling with empty content"""
         with pytest.raises(Exception):
-            read_in_schematic_from_string("")
+            read_from_string("")
 
     def test_error_handling_missing_required_fields(self):
         """Test error handling with missing required fields"""
@@ -70,19 +68,19 @@ class TestIntegration:
         )
         """
         with pytest.raises(Exception):
-            read_in_schematic_from_string(invalid_content)
+            read_from_string(invalid_content)
 
     @staticmethod
     def _footprint_by_reference(pcb: Pcb, reference: str):
-        for footprint in pcb.footprints:
-            for prop in footprint.properties:
+        for footprint in pcb.footprint:
+            for prop in footprint.property:
                 if prop.name == "Reference" and prop.value == reference:
                     return footprint
         raise AssertionError(f"Footprint {reference!r} not found")
 
     def test_parse_stm32f4_board_integration(self):
         """Test parsing the shared STM32F4 KiCad board end-to-end"""
-        pcb = read_in_pcb_from_kicad_pcb(str(STM32F4_REV2_PCB_PATH))
+        pcb = read_from_file(str(STM32F4_REV2_PCB_PATH))
 
         assert isinstance(pcb, Pcb)
         assert pcb.version == 20260206
@@ -90,11 +88,11 @@ class TestIntegration:
         assert pcb.general.thickness == 1.6
         assert pcb.setup is not None
         assert len(pcb.layers) == 22
-        assert len(pcb.footprints) == 54
-        assert len(pcb.graphic_items) == 35
-        assert len(pcb.tracks) == 312
-        assert len(pcb.zones) == 2
-        assert len(pcb.groups) == 0
+        assert len(pcb.footprint) == 54
+        assert len(pcb.graphic_item) == 35
+        assert len(pcb.track) == 312
+        assert len(pcb.zone) == 2
+        assert len(pcb.group) == 0
 
         footprint = self._footprint_by_reference(pcb, "U2")
         assert footprint.name == "Package_QFP:LQFP-64_10x10mm_P0.5mm"
@@ -107,10 +105,11 @@ class TestIntegration:
 
     def test_parse_stm32f4_power_plane_zones(self):
         """The STM32F4 example keeps named power plane layers on its zones"""
-        pcb = read_in_pcb_from_kicad_pcb(str(STM32F4_REV2_PCB_PATH))
+        pcb = read_from_file(str(STM32F4_REV2_PCB_PATH))
+        assert isinstance(pcb, Pcb)
 
-        assert [zone.layers for zone in pcb.zones] == [["In1.Cu"], ["In2.Cu"]]
-        assert [zone.net_name for zone in pcb.zones] == ["GND", "+3V3"]
+        assert [zone.layers for zone in pcb.zone] == [["In1.Cu"], ["In2.Cu"]]
+        assert [zone.net_name for zone in pcb.zone] == ["GND", "+3V3"]
 
     def test_parse_supported_example_boards(self):
         """All example boards at or above the supported version threshold should parse"""
@@ -118,7 +117,7 @@ class TestIntegration:
 
         for path, version in self._accepted_example_boards():
             try:
-                pcb = read_in_pcb_from_kicad_pcb(str(path))
+                pcb = read_from_file(str(path))
                 assert isinstance(pcb, Pcb)
             except Exception as exc:
                 failures.append(f"{path} ({version}): {type(exc).__name__}: {exc}")

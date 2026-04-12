@@ -456,12 +456,14 @@ class TestPcbModels:
                 "stackup": {
                     "layers": [
                         {
-                            "_requireds": ["F.Cu", 0],
+                            "name": "F.Cu",
+                            "number": 0,
                             "type": "copper",
                             "thickness": 0.035,
                         },
                         {
-                            "_requireds": ["dielectric 1", 1],
+                            "name": "dielectric 1",
+                            "number": 1,
                             "type": "core",
                             "thickness": 1.51,
                             "material": "FR4",
@@ -492,15 +494,15 @@ class TestPcbModels:
         """Pads should coerce mixed positional fields, drills, and flags"""
         pad = Pad.model_validate(
             {
-                "2": {
-                    "_requireds": ["thru_hole", "oval"],
-                    "at": [22, 4.8, 90],
-                    "size": [2.286, 1.524],
-                    "drill": {"_requireds": ["oval", 1.5, 1], "offset": [0.2, 0.1]},
-                    "layers": ["*.Cu", "*.Mask"],
-                    "remove_unused_layers": "yes",
-                    "keep_end_layers": "yes",
-                }
+                "number": "2",
+                "pad_type": "thru_hole",
+                "shape": "oval",
+                "at": [22, 4.8, 90],
+                "size": [2.286, 1.524],
+                "drill": {"shape": "oval", "width": 1.5, "height": 1, "offset": [0.2, 0.1]},
+                "layers": ["*.Cu", "*.Mask"],
+                "remove_unused_layers": "yes",
+                "keep_end_layers": "yes",
             }
         )
 
@@ -529,7 +531,7 @@ class TestPcbModels:
         )
         via = TrackVia.model_validate(
             {
-                "_required": "blind",
+                "via_type": "blind",
                 "at": [172, 98.15],
                 "size": 0.8,
                 "drill": 0.4,
@@ -557,29 +559,25 @@ class TestPcbModels:
                 "net_name": "/HIER_LABEL",
                 "layers": ["F.Cu", "In18.Cu", "In21.Cu"],
                 "name": "test",
-                "hatch": {"_requireds": ["full", 0.508]},
+                "hatch": {"style": "full", "pitch": 0.508},
                 "min_thickness": 0.254,
                 "filled_areas_thickness": "no",
                 "fill": {
-                    "_required": "yes",
+                    "yes": "yes",
                     "mode": "hatch",
                     "thermal_gap": 0.508,
                     "thermal_bridge_width": 0.508,
                 },
-                "polygon": {
-                    "pts": {
-                        "xys": [
-                            [170.375, 133],
-                            [155.55, 133],
-                            [155.55, 130],
-                        ]
-                    }
-                },
+                "polygon": [
+                    [170.375, 133],
+                    [155.55, 133],
+                    [155.55, 130],
+                ],
             }
         )
         group = Group.model_validate(
             {
-                "_required": "Testgroup, locked",
+                "name": "Testgroup, locked",
                 "locked": "yes",
                 "id": "e0de2bab-8c83-4a7c-aa08-f6e63338fc80",
                 "members": [

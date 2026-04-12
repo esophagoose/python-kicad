@@ -4,11 +4,10 @@ This directory contains comprehensive unit tests for the PyKiCad library.
 
 ## Test Structure
 
-- `test_parser.py` - Tests for the main parsing functions in `main.py`
-- `test_models.py` - Tests for the Pydantic data models in `kicad_sch.py`
+- `test_declarative_parser.py` - Tests for the declarative KiCad parser entry points
+- `test_models.py` - Tests for the Pydantic data models
 - `test_integration.py` - Integration tests for the full parsing pipeline
-- `test_edge_cases.py` - Tests for edge cases, error handling, and boundary conditions
-- `conftest.py` - Shared test fixtures and configuration
+- `test_bom.py`, `test_export_jlcpcb_script.py`, `test_pcb_scripts.py`, `test_svg.py` - Feature-level behavior checks
 
 ## Running Tests
 
@@ -37,24 +36,21 @@ This will generate an HTML coverage report in `htmlcov/index.html`.
 ### Run Specific Test Files
 
 ```bash
-# Run only parser tests
-pytest tests/test_parser.py
+# Run only declarative parser tests
+pytest tests/test_declarative_parser.py
 
 # Run only model tests
 pytest tests/test_models.py
 
 # Run only integration tests
 pytest tests/test_integration.py
-
-# Run only edge case tests
-pytest tests/test_edge_cases.py
 ```
 
 ### Run Specific Test Classes
 
 ```bash
-# Run only TestParseAllStrings class
-pytest tests/test_parser.py::TestParseAllStrings
+# Run only the SVG export tests
+pytest tests/test_svg.py::TestPcbSvgExport
 
 # Run only TestSchematic class
 pytest tests/test_models.py::TestSchematic
@@ -64,7 +60,7 @@ pytest tests/test_models.py::TestSchematic
 
 ```bash
 # Run a specific test method
-pytest tests/test_parser.py::TestParseAllStrings::test_single_value_list
+pytest tests/test_declarative_parser.py::test_declarative_parser_reads_sample_board_fixture
 ```
 
 ### Run Tests with Verbose Output
@@ -93,14 +89,13 @@ pytest -l
 
 ## Test Categories
 
-### Unit Tests (`test_parser.py`)
+### Parser Tests (`test_declarative_parser.py`)
 
-Tests for individual functions:
-- `_parse_all_strings()` - Parsing simple lists
-- `_normalized_bools()` - Boolean normalization
-- `_strip_single_element_lists()` - List simplification
-- `parse()` - Main parsing function
-- `parse_kicad_sch()` - KiCad schematic parsing
+Tests for the declarative parser:
+- Root dispatch for PCB, schematic, and netlist documents
+- Unknown-tag preservation
+- Parsing of real KiCad fixtures
+- Netlist-specific section handling
 
 ### Model Tests (`test_models.py`)
 
@@ -113,27 +108,24 @@ Tests for Pydantic data models:
 
 ### Integration Tests (`test_integration.py`)
 
-End-to-end tests using real KiCad schematic files:
+End-to-end tests using real KiCad fixtures:
 - Full parsing pipeline validation
 - Data consistency across different files
 - Element parsing verification
-- Round-trip parsing consistency
 
-### Edge Case Tests (`test_edge_cases.py`)
+### Feature Tests
 
-Tests for unusual scenarios:
-- Empty and malformed inputs
-- Extreme values and boundary conditions
-- Error handling and exception cases
-- Unicode and special characters
-- Deep nesting and large datasets
+Focused tests cover:
+- BOM generation
+- JLCPCB export helpers
+- PCB filtering scripts
+- SVG rendering
 
 ## Test Data
 
-Tests use the following KiCad schematic files from the `testdata/` directory:
+Tests use KiCad files from the `testdata/` directory, including:
 - `sample.kicad_sch` - A comprehensive schematic with many elements
-- `two.kicad_sch` - A simpler schematic for basic testing
-- `sample_new.kicad_sch` - Another schematic for additional coverage
+- `STM32F4_REV2.kicad_pcb` - A real PCB used for parser and integration checks
 
 ## Coverage
 
@@ -155,11 +147,10 @@ These tests are designed to run in CI/CD pipelines and provide:
 
 When adding new functionality:
 
-1. Add unit tests for individual functions
+1. Add parser tests for new syntax coverage when the declarative reader changes
 2. Add model tests for new data structures
 3. Add integration tests for end-to-end scenarios
-4. Add edge case tests for error conditions
-5. Update fixtures in `conftest.py` if needed
+4. Add feature tests for scripts or exporters
 
 Follow the existing patterns for:
 - Test class and method naming

@@ -1,12 +1,14 @@
 import argparse
-from parser.kicad_sexp import (read_in_pcb_from_kicad_pcb,
-                               read_in_schematic_from_kicad_sch)
 
 import pykicad.models.pcb as pcb_types
+import pykicad.models.schematic as sch_types
+from pykicad.parser.declarative import read_from_file
 
 
 def read_kicad_sch(filename: str):
-    schematic = read_in_schematic_from_kicad_sch(filename)
+    schematic = read_from_file(filename)
+    if not isinstance(schematic, sch_types.Schematic):
+        raise ValueError("Expected a KiCad schematic document.")
 
     print("\nKiCad Schematic Analysis:")
     print(f"Version: {schematic.version}")
@@ -94,7 +96,9 @@ def read_kicad_sch(filename: str):
 
 
 def read_kicad_pcb(filename: str):
-    pcb = read_in_pcb_from_kicad_pcb(filename)
+    pcb = read_from_file(filename)
+    if not isinstance(pcb, pcb_types.Pcb):
+        raise ValueError("Expected a KiCad PCB document.")
     print(f"PCB Version: {pcb.version}")
     print(f"PCB Generator: {pcb.generator}")
     if pcb.generator_version:
@@ -131,31 +135,31 @@ def read_kicad_pcb(filename: str):
             print(f"  ... ({len(pcb.nets) - 5} more nets)")
 
     # Footprints info
-    if pcb.footprints:
-        print(f"\nFootprints ({len(pcb.footprints)}):")
-        for i, fp in enumerate(pcb.footprints[:3]):  # Show first 3 footprints
+    if pcb.footprint:
+        print(f"\nFootprints ({len(pcb.footprint)}):")
+        for i, fp in enumerate(pcb.footprint[:3]):  # Show first 3 footprints
             print(f"  {i+1}. Name: {fp.name}")
             print(f"     Layer: {fp.layer}")
             print(f"     UUID: {fp.uuid}")
             if fp.at:
                 print(f"     At: {fp.at}")
             print(f"     Pads: {len(fp.pads)}")
-            print(f"     Properties: {len(fp.properties)}")
-            print(f"     FP Texts: {len(fp.fp_texts)}")
+            print(f"     Properties: {len(fp.property)}")
+            print(f"     FP Texts: {len(fp.fp_text)}")
             print(f"     Embedded Fonts: {fp.embedded_fonts}")
             print()
-        if len(pcb.footprints) > 3:
-            print(f"  ... ({len(pcb.footprints) - 3} more footprints)")
+        if len(pcb.footprint) > 3:
+            print(f"  ... ({len(pcb.footprint) - 3} more footprints)")
 
     # Properties info
-    if pcb.properties:
-        print(f"\nProperties ({len(pcb.properties)}):")
-        for i, prop in enumerate(pcb.properties[:3]):
+    if pcb.property:
+        print(f"\nProperties ({len(pcb.property)}):")
+        for i, prop in enumerate(pcb.property[:3]):
             print(
                 f"  {i+1}. Key: {getattr(prop, 'key', None)}, Value: {getattr(prop, 'value', None)}"
             )
-        if len(pcb.properties) > 3:
-            print(f"  ... ({len(pcb.properties) - 3} more properties)")
+        if len(pcb.property) > 3:
+            print(f"  ... ({len(pcb.property) - 3} more properties)")
 
     # Setup info
     if pcb.setup:

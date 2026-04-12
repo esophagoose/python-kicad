@@ -7,7 +7,6 @@ import sys
 
 from simp_sexp import Sexp
 
-from pykicad.parser.kicad_sexp import read_in_pcb_from_kicad_pcb, read_sexp_from_file
 from tests._pcb_examples import copy_stm32f4_rev2_pcb
 
 

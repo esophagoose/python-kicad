@@ -1,43 +1,36 @@
 from enum import Enum
 from typing import Annotated, Any, Dict, List, Optional, Union
 
-from pydantic import BaseModel, BeforeValidator, Field, model_validator
+from pydantic import BaseModel, BeforeValidator, ConfigDict, Field, model_validator
 
-from .base import BaseListModel, NamedModel, Point
+from .base import BaseListModel, Point
 
 ColorType = tuple[int, int, int, int]
 
 
-def _get_points(points: list) -> List["Point"]:
-    if "xy" in points:
-        return points["xy"]
-    if "xys" in points:
-        return points["xys"]
+class SchematicModel(BaseModel):
+    model_config = ConfigDict(extra="allow", populate_by_name=True)
+
+
+def _get_points(points: Any) -> List["Point"]:
+    if isinstance(points, dict):
+        if "xy" in points:
+            return points["xy"]
+        if "xys" in points:
+            return points["xys"]
     return points
 
 
-def _get_required(prop: Any) -> str:
-    if isinstance(prop, dict) and "_required" in prop:
-        return prop["_required"]
-    if isinstance(prop, Property):
-        return prop.value
-    return prop
-
-
-def _get_property(prop: Dict[str, Dict[str, str]]) -> Dict[str, str]:
+def _get_property(prop: Any) -> Dict[str, Any]:
+    if isinstance(prop, dict) and "name" in prop and "value" in prop:
+        return prop
     key = list(prop.keys())[0]
     return {
         "name": key,
         "value": prop[key]["_required"],
-        "at": prop[key]["at"],
-        "effects": prop[key]["effects"],
+        "at": prop[key].get("at"),
+        "effects": prop[key].get("effects"),
     }
-
-
-def _correct_dict(symbol: Dict[str, Dict[str, str]]) -> Dict[str, str]:
-    key = list(symbol.keys())[0]
-    symbol[key]["key"] = key
-    return symbol[key]
 
 
 class StrokeType(str, Enum):
@@ -71,8 +64,11 @@ class FontSize(BaseListModel):
     height: float
 
 
-class Font(BaseModel):
+class Font(SchematicModel):
     size: FontSize
+    thickness: Optional[float] = None
+    bold: Optional[bool] = None
+    italic: Optional[bool] = None
 
 
 class Justify(BaseListModel):
@@ -80,7 +76,7 @@ class Justify(BaseListModel):
     vertical: str
 
 
-class Effects(BaseModel):
+class Effects(SchematicModel):
     font: Optional[Font] = None
     justify: Optional[Justify] = None
     hide: bool = False
@@ -89,7 +85,7 @@ class Effects(BaseModel):
 class Position(BaseListModel):
     x: float
     y: float
-    angle: float
+    angle: float = 0.0
 
     @model_validator(mode="before")
     @classmethod
@@ -102,27 +98,27 @@ class Position(BaseListModel):
         return data
 
 
-class Points(BaseModel):
+class Points(SchematicModel):
     points: List[Point]
 
 
-class Stroke(BaseModel):
+class Stroke(SchematicModel):
     width: float
     type: str
 
 
-class Fill(BaseModel):
+class Fill(SchematicModel):
     type: FillType
 
 
-class Polyline(BaseModel):
+class Polyline(SchematicModel):
     points: Annotated[List[Point], BeforeValidator(_get_points)] = Field(alias="pts")
     stroke: Stroke
-    fill: Fill
+    fill: Optional[Fill] = None
     uuid: Optional[str] = None
 
 
-class Rectangle(BaseModel):
+class Rectangle(SchematicModel):
     start: Point
     end: Point
     stroke: Stroke
@@ -139,90 +135,136 @@ class PinType(str, Enum):
     BIDIRECTIONAL = "bidirectional"
 
 
-class Property(BaseModel):
+class Property(SchematicModel):
     name: str
     value: str
-    at: Position
+    at: Optional[Position] = None
     effects: Optional[Effects] = None
 
 
-class Pin(BaseModel):
-    type: PinType = Field(alias="key")
-    line: PinGraphic = Field(alias="_required")
+class Pin(SchematicModel):
+    type: PinType
+    line: PinGraphic
     at: Position
     length: float
-    name: Annotated[str, BeforeValidator(_get_required)]
-    number: Annotated[str, BeforeValidator(_get_required)]
+    name: str
+    number: str
     effects: Optional[Effects] = None
     hide: Optional[bool] = None
 
+    @model_validator(mode="before")
+    @classmethod
+    def convert(cls, data: Any) -> Any:
+        if isinstance(data, dict):
+            data = dict(data)
+            if "key" in data and "type" not in data:
+                data["type"] = data.pop("key")
+            if "_required" in data and "line" not in data:
+                data["line"] = data.pop("_required")
+            if isinstance(data.get("name"), dict) and "_required" in data["name"]:
+                data["name"] = data["name"]["_required"]
+            if isinstance(data.get("number"), dict) and "_required" in data["number"]:
+                data["number"] = data["number"]["_required"]
+            return data
+        return data
 
-class SymbolUnit(BaseModel):
-    name: str = Field(alias="key")
+
+class SymbolUnit(SchematicModel):
+    name: str
     library: Optional[str] = None
     polyline: Optional[Polyline] = None
     rectangle: Optional[Rectangle] = None
-    pins: List[Annotated[Pin, BeforeValidator(_correct_dict)]] = []
+    pins: List[Pin] = Field(default_factory=list)
 
     @model_validator(mode="before")
     @classmethod
     def accept_name(cls, data: Any) -> Any:
-        if isinstance(data, dict) and "key" not in data and "name" in data:
+        if isinstance(data, dict):
             data = dict(data)
-            data["key"] = data["name"]
+            if "key" in data and "name" not in data:
+                data["name"] = data.pop("key")
+            return data
         return data
 
 
-class LibrarySymbol(NamedModel):
-    library: str = Field(alias="name")
+class LibrarySymbol(SchematicModel):
+    library: str
     pin_numbers: Optional[Union[str, dict]] = None
     pin_names: Optional[Union[str, dict]] = None
     exclude_from_sim: Optional[bool] = None
     in_bom: Optional[bool] = None
     on_board: Optional[bool] = None
-    properties: List[Annotated[Property, BeforeValidator(_get_property)]] = []
-    symbols: List[Annotated[SymbolUnit, BeforeValidator(_correct_dict)]] = []
+    properties: List[Annotated[Property, BeforeValidator(_get_property)]] = Field(
+        default_factory=list
+    )
+    symbols: List[SymbolUnit] = Field(default_factory=list)
+
+    @model_validator(mode="before")
+    @classmethod
+    def accept_name(cls, data: Any) -> Any:
+        if isinstance(data, dict):
+            data = dict(data)
+            unknown_items = [
+                (key, value)
+                for key, value in data.items()
+                if key not in cls.model_fields and isinstance(value, dict)
+            ]
+            if len(unknown_items) == 1 and "library" not in data:
+                key, value = unknown_items[0]
+                data = dict(value)
+                data["library"] = key
+            if "name" in data and "library" not in data:
+                data["library"] = data.pop("name")
+            return data
+        return data
 
 
-class Wire(BaseModel):
+class Wire(SchematicModel):
     points: Annotated[List[Point], BeforeValidator(_get_points)] = Field(alias="pts")
     stroke: Stroke
     uuid: Optional[str] = None
 
 
-class Junction(BaseModel):
+class Junction(SchematicModel):
     at: Point
     diameter: float
     color: ColorType
     uuid: Optional[str] = None
 
 
-class Text(BaseModel):
+class Text(SchematicModel):
     text: str
     at: Point
     effects: Optional[Effects] = None
     uuid: Optional[str] = None
 
 
-class SchematicSymbol(BaseModel):
+class SchematicSymbol(SchematicModel):
     lib_id: str
     at: Point
     unit: Optional[int] = None
     value: Optional[str] = None
     footprint: Optional[str] = None
     uuid: Optional[str] = None
-    properties: List[Annotated[Property, BeforeValidator(_get_property)]] = []
+    properties: List[Annotated[Property, BeforeValidator(_get_property)]] = Field(
+        default_factory=list
+    )
 
 
-class TitleBlock(BaseModel):
+class Comment(SchematicModel):
+    number: str
+    value: str
+
+
+class TitleBlock(SchematicModel):
     title: Optional[str] = None
     date: Optional[str] = None
     rev: Optional[str] = None
     company: Optional[str] = None
-    comments: Optional[List[Any]] = None
+    comments: Optional[List[Comment]] = None
 
 
-class Label(NamedModel):
+class Label(SchematicModel):
     name: str
     shape: Optional[str] = None
     at: Position
@@ -230,23 +272,52 @@ class Label(NamedModel):
     effects: Optional[Effects] = None
     uuid: Optional[str] = None
 
+    @model_validator(mode="before")
+    @classmethod
+    def accept_name(cls, data: Any) -> Any:
+        if isinstance(data, dict):
+            data = dict(data)
+            unknown_items = [
+                (key, value)
+                for key, value in data.items()
+                if key not in cls.model_fields and isinstance(value, dict)
+            ]
+            if len(unknown_items) == 1 and "name" not in data:
+                key, value = unknown_items[0]
+                data = dict(value)
+                data["name"] = key
+            if "key" in data and "name" not in data:
+                data["name"] = data.pop("key")
+            return data
+        return data
 
-class Schematic(BaseModel):
+
+class Schematic(SchematicModel):
     version: int
     generator: str
     generator_version: str
     uuid: str
     paper: str
     title_block: Optional[TitleBlock] = None
-    lib_symbols: Optional[
-        Annotated[List[LibrarySymbol], BeforeValidator(lambda x: x["symbols"])]
-    ] = []
-    symbols: Optional[List[SchematicSymbol]] = []
-    wires: Optional[List[Wire]] = []
-    junctions: Optional[List[Junction]] = []
-    polyline: Optional[List[Polyline]] = []
-    text: Optional[List[Text]] = []
-    global_labels: List[Label] = []
-    hierarchical_labels: List[Label] = []
-    labels: List[Label] = []
+    lib_symbols: List[LibrarySymbol] = Field(default_factory=list)
+    symbols: List[SchematicSymbol] = Field(default_factory=list)
+    wires: List[Wire] = Field(default_factory=list)
+    junctions: List[Junction] = Field(default_factory=list)
+    polyline: List[Polyline] = Field(default_factory=list)
+    text: List[Text] = Field(default_factory=list)
+    global_labels: List[Label] = Field(default_factory=list)
+    hierarchical_labels: List[Label] = Field(default_factory=list)
+    labels: List[Label] = Field(default_factory=list)
     sheet_instances: Optional[Any] = None
+
+    @model_validator(mode="before")
+    @classmethod
+    def convert(cls, data: Any) -> Any:
+        if isinstance(data, dict):
+            data = dict(data)
+            if "lib_symbols" in data and isinstance(data["lib_symbols"], dict):
+                lib_symbols = data["lib_symbols"]
+                if "symbols" in lib_symbols:
+                    data["lib_symbols"] = lib_symbols["symbols"]
+            return data
+        return data
