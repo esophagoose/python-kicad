@@ -1,9 +1,11 @@
 import pytest
+from pathlib import Path
 
 from pykicad.parser.kicad_sexp import (_normalized_bools, _parse_all_strings,
                                        _strip_single_element_lists, parse_sexp,
                                        read_in_pcb_from_kicad_pcb,
                                        read_in_schematic_from_kicad_sch)
+from tests._pcb_examples import STM32F4_REV2_PCB_PATH
 
 
 class TestParseAllStrings:
@@ -204,6 +206,14 @@ class TestParseKiCadSch:
 class TestParseKiCadPcb:
     """Regression tests for modern KiCad PCB parsing"""
 
+    @staticmethod
+    def _footprint_by_reference(pcb, reference: str):
+        for footprint in pcb.footprints:
+            for prop in footprint.properties:
+                if prop.name == "Reference" and prop.value == reference:
+                    return footprint
+        raise AssertionError(f"Footprint {reference!r} not found")
+
     def test_parse_modern_pad_token_with_flags_and_oval_drill(self):
         """Pads with flags and oval drills should normalize without losing data"""
         sexp = [
@@ -231,17 +241,72 @@ class TestParseKiCadPcb:
         assert result["pad"]["remove_unused_layers"] == "yes"
         assert result["pad"]["keep_end_layers"] == "yes"
 
-    def test_parse_board_with_all_primitives(self):
-        """A modern board fixture should parse into a typed PCB object"""
-        pcb = read_in_pcb_from_kicad_pcb(
-            "kiutils/tests/testdata/board/test_boardWithAllPrimitives"
+    def test_parse_stm32f4_board(self):
+        """The shared STM32F4 board fixture should parse into a typed PCB object"""
+        pcb = read_in_pcb_from_kicad_pcb(str(STM32F4_REV2_PCB_PATH))
+
+        assert pcb.version == 20260206
+        assert pcb.generator == "pcbnew"
+        assert pcb.generator_version == "10.0"
+        assert pcb.general is not None
+        assert pcb.general.thickness == 1.6
+        assert pcb.setup is not None
+        assert len(pcb.layers) == 22
+        assert len(pcb.footprints) == 54
+        assert len(pcb.graphic_items) == 35
+        assert len(pcb.tracks) == 312
+        assert len(pcb.zones) == 2
+        assert len(pcb.groups) == 0
+
+    def test_parse_kicad_10_named_nets_and_board_side_settings(self):
+        """KiCad 10 boards can use named net refs and front/back mask settings"""
+        pcb = read_in_pcb_from_kicad_pcb(str(STM32F4_REV2_PCB_PATH))
+
+        assert pcb.generator_version == "10.0"
+        assert pcb.setup is not None
+        assert pcb.setup.tenting is not None
+        assert pcb.setup.tenting.front is True
+        assert pcb.setup.tenting.back is True
+        assert pcb.setup.covering is not None
+        assert pcb.setup.covering.front is False
+        assert pcb.setup.covering.back is False
+        assert pcb.setup.capping is False
+        assert pcb.setup.filling is False
+
+        c1 = self._footprint_by_reference(pcb, "C1")
+        first_pad = c1.pads[0]
+        assert first_pad.net is not None
+        assert first_pad.net.name == "BUCK_IN"
+        assert first_pad.net.code is None
+
+        assert pcb.tracks
+        assert pcb.tracks[0].net == "BUCK_IN"
+
+        assert pcb.zones
+        assert pcb.zones[0].net == "GND"
+        assert pcb.zones[0].net_name == "GND"
+        assert pcb.zones[0].layers == ["In1.Cu"]
+
+    def test_parse_setup_tenting_shorthand(self, tmp_path):
+        """Board setup should accept shorthand side lists like `(tenting front back)`"""
+        board = tmp_path / "tenting-shorthand.kicad_pcb"
+        board.write_text(
+            "\n".join(
+                [
+                    "(kicad_pcb",
+                    "  (version 20231120)",
+                    '  (generator "pcbnew")',
+                    "  (setup",
+                    "    (tenting front back)",
+                    "  )",
+                    ")",
+                ]
+            )
         )
 
-        assert pcb.version == 20211014
-        assert pcb.generator == "pcbnew"
+        pcb = read_in_pcb_from_kicad_pcb(str(board))
+
         assert pcb.setup is not None
-        assert len(pcb.footprints) == 3
-        assert len(pcb.graphic_items) >= 5
-        assert len(pcb.tracks) >= 20
-        assert len(pcb.zones) == 2
-        assert len(pcb.groups) == 1
+        assert pcb.setup.tenting is not None
+        assert pcb.setup.tenting.front is True
+        assert pcb.setup.tenting.back is True

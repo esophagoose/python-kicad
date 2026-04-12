@@ -382,6 +382,30 @@ class BoardSideSettings(PcbModel):
     front: Optional[bool] = None
     back: Optional[bool] = None
 
+    @model_validator(mode="before")
+    @classmethod
+    def convert(cls, data: Any) -> Any:
+        if isinstance(data, str):
+            data = [data]
+
+        if isinstance(data, list):
+            values = {_flatten_scalar(item) for item in data}
+            return {
+                "front": "front" in values,
+                "back": "back" in values,
+            }
+
+        if isinstance(data, dict):
+            data = dict(data)
+            required = _required_values(data)
+            if required:
+                values = {_flatten_scalar(item) for item in required}
+                data.setdefault("front", "front" in values)
+                data.setdefault("back", "back" in values)
+            return data
+
+        return data
+
 
 class PadDrill(PcbModel):
     shape: Optional[str] = None

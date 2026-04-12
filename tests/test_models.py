@@ -1,9 +1,9 @@
 import pytest
 
 from pykicad.models.pcb import (Arc, Footprint, GraphicRect, Group, Hatch,
-                                Pad, PadDrill, PcbPlotParams, Segment,
-                                Setup, Stackup, StackupLayer, TrackVia, Zone,
-                                ZoneFill)
+                                Pad, PadDrill, PcbPlotParams,
+                                BoardSideSettings, Segment, Setup, Stackup,
+                                StackupLayer, TrackVia, Zone, ZoneFill)
 from pykicad.models.schematic import (Effects, Fill, FillType, Font, FontSize,
                                       Junction, Justify, Label, LibrarySymbol,
                                       Pin, PinGraphic, PinType, Point, Points,
@@ -361,8 +361,6 @@ class TestTitleBlock:
         assert title_block.date == "2024-01-01"
         assert title_block.rev == "1.0"
         assert title_block.company == "Test Company"
-
-
 class TestLabel:
     """Test the Label model"""
 
@@ -443,6 +441,13 @@ class TestSchematic:
 
 class TestPcbModels:
     """Test modern KiCad PCB model coercion"""
+
+    def test_board_side_settings_from_side_list(self):
+        """Board side settings should accept shorthand positional side names"""
+        settings = BoardSideSettings.model_validate(["front", "back"])
+
+        assert settings.front is True
+        assert settings.back is True
 
     def test_setup_with_stackup_and_plot_params(self):
         """Setup should validate stackup layers and plot settings"""
