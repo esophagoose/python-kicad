@@ -2,7 +2,6 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 from pathlib import Path
-import re
 from typing import Any, Callable, TypeAlias, get_args, get_origin
 
 from pydantic import BaseModel
@@ -10,109 +9,11 @@ from pydantic import BaseModel
 import pykicad.models.netlist as kicad_netlist
 import pykicad.models.pcb as pcb_types
 import pykicad.models.schematic as sch_types
+from pykicad.parser.sexp import parse_sexp
 
 
 DocumentModel: TypeAlias = pcb_types.Pcb | sch_types.Schematic | kicad_netlist.Netlist
 ParserFn: TypeAlias = Callable[[list[Any]], Any]
-
-
-class IntAtom(int):
-    """An integer atom that retains its exact source spelling."""
-
-    raw: str
-
-    def __new__(cls, raw: str) -> "IntAtom":
-        value = super().__new__(cls, int(raw, 10))
-        value.raw = raw
-        return value
-
-
-class FloatAtom(float):
-    """A floating-point atom that retains its exact source spelling."""
-
-    raw: str
-
-    def __new__(cls, raw: str) -> "FloatAtom":
-        value = super().__new__(cls, float(raw))
-        value.raw = raw
-        return value
-
-
-_INTEGER_ATOM = re.compile(r"[+-]?\d+\Z")
-_FLOAT_ATOM = re.compile(
-    r"[+-]?(?:(?:\d+\.\d*|\.\d+)(?:[eE][+-]?\d+)?|\d+[eE][+-]?\d+)\Z"
-)
-
-
-def _parse_atom(raw: str) -> str | IntAtom | FloatAtom:
-    if _INTEGER_ATOM.fullmatch(raw):
-        return IntAtom(raw)
-    if _FLOAT_ATOM.fullmatch(raw):
-        return FloatAtom(raw)
-    return raw
-
-
-def parse_sexp(content: str) -> list[Any]:
-    """Parse an s-expression while preserving every atom's source spelling."""
-    outer: list[Any] = []
-    stack: list[list[Any]] = [outer]
-    token: list[str] = []
-    quote: str | None = None
-    quoted: list[str] = []
-    index = 0
-
-    def flush_token() -> None:
-        if token:
-            stack[-1].append(_parse_atom("".join(token)))
-            token.clear()
-
-    while index < len(content):
-        character = content[index]
-        if quote is not None:
-            if character == "\\" and index + 1 < len(content):
-                following = content[index + 1]
-                if following in {'"', "'", "\\"}:
-                    quoted.append(following)
-                else:
-                    quoted.extend((character, following))
-                index += 2
-                continue
-            if character == quote:
-                stack[-1].append("".join(quoted))
-                quoted.clear()
-                quote = None
-            else:
-                quoted.append(character)
-            index += 1
-            continue
-
-        if character in {'"', "'"}:
-            flush_token()
-            quote = character
-        elif character == "(":
-            flush_token()
-            child: list[Any] = []
-            stack[-1].append(child)
-            stack.append(child)
-        elif character == ")":
-            flush_token()
-            if len(stack) == 1:
-                raise ValueError("Unexpected ')' in S-expression")
-            stack.pop()
-        elif character.isspace():
-            flush_token()
-        else:
-            token.append(character)
-        index += 1
-
-    if quote is not None:
-        raise ValueError("Unclosed quote in S-expression")
-    flush_token()
-    if len(stack) != 1:
-        raise ValueError("Unclosed '(' in S-expression")
-    if len(outer) == 1 and isinstance(outer[0], list):
-        return outer[0]
-    return outer
 
 
 @dataclass(frozen=True)

@@ -37,7 +37,6 @@ dev = [
     "build>=1.2.2",
     "pytest>=7.0.0",
     "pytest-cov>=6.2.1",
-    "simp_sexp>=0.3.0",
     "twine>=6.1.0",
 ]
 

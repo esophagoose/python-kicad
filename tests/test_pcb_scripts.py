@@ -5,8 +5,7 @@ from importlib.util import module_from_spec, spec_from_file_location
 from pathlib import Path
 import sys
 
-from simp_sexp import Sexp
-
+from pykicad.parser.sexp import parse_sexp
 from tests._pcb_examples import copy_stm32f4_rev2_pcb
 
 
@@ -27,7 +26,8 @@ FILTER = _load_script("filter_script", "filter.py")
 class TestAddSilkscreenScript:
     def test_add_silkscreen_writes_board_graphic_text(self, tmp_path: Path):
         board_path = copy_stm32f4_rev2_pcb(tmp_path)
-        before = Sexp(board_path.read_text(encoding="utf-8"))
+        original = board_path.read_text(encoding="utf-8")
+        before = parse_sexp(original)
         before_gr_texts = sum(1 for item in before if isinstance(item, list) and item and item[0] == "gr_text")
 
         output_path = ADD_SILKSCREEN.add_silkscreen(
@@ -39,15 +39,37 @@ class TestAddSilkscreenScript:
         )
 
         assert output_path == board_path
-        after = Sexp(board_path.read_text(encoding="utf-8"))
+        updated = board_path.read_text(encoding="utf-8")
+        after = parse_sexp(updated)
         after_gr_texts = sum(1 for item in after if isinstance(item, list) and item and item[0] == "gr_text")
         added = after[-1]
 
+        root_close = original.rfind(")")
+        assert updated.startswith(original[:root_close])
+        assert updated.endswith(original[root_close:])
         assert after_gr_texts == before_gr_texts + 1
         assert added[0] == "gr_text"
         assert added[1] == "HELLO"
         assert added[2] == ["at", 12.5, -3.0]
         assert added[3] == ["layer", "B.SilkS"]
+
+    def test_add_silkscreen_preserves_crlf_line_endings(self, tmp_path: Path):
+        board_path = tmp_path / "board.kicad_pcb"
+        original = b"(kicad_pcb\r\n  (version 20240101)\r\n)\r\n"
+        board_path.write_bytes(original)
+
+        ADD_SILKSCREEN.add_silkscreen(
+            board=board_path,
+            text="CRLF",
+            x=0,
+            y=0,
+        )
+
+        updated = board_path.read_bytes()
+        assert updated.startswith(original[: original.rfind(b")")])
+        assert updated.endswith(b")\r\n")
+        assert b"\n" not in updated.replace(b"\r\n", b"")
+        assert parse_sexp(updated.decode("utf-8"))[-1][1] == "CRLF"
 
 
 class TestFilterScript:

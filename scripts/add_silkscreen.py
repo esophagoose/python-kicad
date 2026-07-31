@@ -3,8 +3,9 @@ from __future__ import annotations
 import argparse
 import uuid
 from pathlib import Path
+from typing import Any
 
-from simp_sexp import Sexp
+from pykicad.parser.sexp import dump_sexp, parse_sexp
 
 
 DEFAULT_TEXT_SIZE = 1.0
@@ -17,11 +18,6 @@ SILK_LAYERS = {
 }
 
 
-def _quoted(value: str) -> str:
-    escaped = value.replace("\\", "\\\\").replace('"', '\\"')
-    return f'"{escaped}"'
-
-
 def _normalize_layer(layer: str) -> str:
     normalized = layer.strip()
     resolved = SILK_LAYERS.get(normalized.lower(), normalized)
@@ -32,23 +28,49 @@ def _normalize_layer(layer: str) -> str:
     return resolved
 
 
-def _graphic_text(text: str, x: float, y: float, layer: str) -> Sexp:
-    return Sexp(
+def _graphic_text(text: str, x: float, y: float, layer: str) -> list[Any]:
+    return [
+        "gr_text",
+        text,
+        ["at", x, y],
+        ["layer", layer],
         [
-            "gr_text",
-            _quoted(text),
-            ["at", x, y],
-            ["layer", _quoted(layer)],
+            "effects",
             [
-                "effects",
-                [
-                    "font",
-                    ["size", DEFAULT_TEXT_SIZE, DEFAULT_TEXT_SIZE],
-                    ["thickness", DEFAULT_TEXT_THICKNESS],
-                ],
+                "font",
+                ["size", DEFAULT_TEXT_SIZE, DEFAULT_TEXT_SIZE],
+                ["thickness", DEFAULT_TEXT_THICKNESS],
             ],
-            ["tstamp", _quoted(str(uuid.uuid4()))],
-        ]
+        ],
+        ["tstamp", str(uuid.uuid4())],
+    ]
+
+
+def _append_root_item(content: str, item: list[Any]) -> str:
+    closing_parenthesis = content.rfind(")")
+    if closing_parenthesis < 0:
+        raise ValueError("S-expression root has no closing parenthesis.")
+
+    newline = "\r\n" if "\r\n" in content else "\n"
+    closing_line_start = content.rfind("\n", 0, closing_parenthesis) + 1
+    closing_indent = content[closing_line_start:closing_parenthesis]
+    if closing_indent.strip():
+        insertion_point = closing_parenthesis
+        closing_indent = ""
+    else:
+        insertion_point = closing_line_start
+
+    rendered = dump_sexp(item)
+    item_indent = closing_indent + "  "
+    indented = newline.join(f"{item_indent}{line}" for line in rendered.splitlines())
+    before_close = content[:insertion_point]
+    separator = "" if before_close.endswith(("\n", "\r")) else newline
+    return (
+        before_close
+        + separator
+        + indented
+        + newline
+        + content[insertion_point:]
     )
 
 
@@ -63,12 +85,15 @@ def add_silkscreen(
 ) -> Path:
     board_path = Path(board)
     target_path = Path(output) if output is not None else board_path
-    sexp = Sexp(board_path.read_text(encoding="utf-8"))
+    with board_path.open("r", encoding="utf-8", newline="") as board_file:
+        content = board_file.read()
+    sexp = parse_sexp(content)
     if not sexp or sexp[0] != "kicad_pcb":
         raise ValueError(f"{board_path} is not a KiCad PCB file.")
 
-    sexp.append(_graphic_text(text=text, x=x, y=y, layer=_normalize_layer(layer)))
-    target_path.write_text(sexp.to_str() + "\n", encoding="utf-8")
+    graphic_text = _graphic_text(text=text, x=x, y=y, layer=_normalize_layer(layer))
+    with target_path.open("w", encoding="utf-8", newline="") as target_file:
+        target_file.write(_append_root_item(content, graphic_text))
     return target_path
 
 

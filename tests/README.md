@@ -5,6 +5,7 @@ This directory contains comprehensive unit tests for the PyKiCad library.
 ## Test Structure
 
 - `test_declarative_parser.py` - Tests for the declarative KiCad parser entry points
+- `test_sexp.py` - Tests for generic S-expression parsing and serialization
 - `test_models.py` - Tests for the Pydantic data models
 - `test_integration.py` - Integration tests for the full parsing pipeline
 - `test_bom.py`, `test_export_jlcpcb_script.py`, `test_pcb_scripts.py`, `test_svg.py` - Feature-level behavior checks
@@ -89,13 +90,14 @@ pytest -l
 
 ## Test Categories
 
-### Parser Tests (`test_declarative_parser.py`)
+### Parser Tests (`test_declarative_parser.py`, `test_sexp.py`)
 
 Tests for the declarative parser:
 - Root dispatch for PCB, schematic, and netlist documents
 - Unknown-tag preservation
 - Parsing of real KiCad fixtures
 - Netlist-specific section handling
+- Strict S-expression validation, numeric spelling preservation, and serialization
 
 ### Model Tests (`test_models.py`)
 
