@@ -25,6 +25,8 @@ BOARD_TEXT = """
   (footprint "Resistor_SMD:R_0603_1608Metric"
     (layer "F.Cu")
     (at 10 20 90)
+    (property "Manufacturer" "Yageo")
+    (property "Value" "10k")
     (property "MPN" "RES-0603-10K")
     (property "LCSC" "C25804")
     (fp_text reference "R1" (at 0 0 0) (layer "F.SilkS"))
@@ -33,6 +35,7 @@ BOARD_TEXT = """
   (footprint "Connector_PinHeader_2.54mm:PinHeader_1x02_P2.54mm_Vertical"
     (layer "B.Cu")
     (at 5 6 0)
+    (property "Manufacturer" "Header Co")
     (property "MPN" "HDR-001")
     (fp_text reference "J1" (at 0 0 0) (layer "B.SilkS"))
     (fp_text value "Conn_01x02" (at 0 0 0) (layer "B.Fab"))
@@ -50,9 +53,9 @@ class TestExportBomScript:
 
         assert exit_code == 0
         assert capsys.readouterr().out == (
-            "Manufacturer Part Number,Footprint,References,Quantity\n"
-            "HDR-001,Connector_PinHeader_2.54mm:PinHeader_1x02_P2.54mm_Vertical,J1,1\n"
-            "RES-0603-10K,Resistor_SMD:R_0603_1608Metric,R1,1\n"
+            "Manufacturer,Manufacturer Part Number,Footprint,References,Quantity\n"
+            "Header Co,HDR-001,Connector_PinHeader_2.54mm:PinHeader_1x02_P2.54mm_Vertical,J1,1\n"
+            "Yageo,RES-0603-10K,10k,R1,1\n"
         )
 
     def test_export_bom_writes_csv_file_when_output_is_provided(self, tmp_path: Path, capsys):
@@ -65,7 +68,7 @@ class TestExportBomScript:
         assert exit_code == 0
         assert capsys.readouterr().out == f"{output_path}\n"
         assert output_path.read_text(encoding="utf-8") == (
-            "Manufacturer Part Number,Footprint,References,Quantity\n"
-            "HDR-001,Connector_PinHeader_2.54mm:PinHeader_1x02_P2.54mm_Vertical,J1,1\n"
-            "RES-0603-10K,Resistor_SMD:R_0603_1608Metric,R1,1\n"
+            "Manufacturer,Manufacturer Part Number,Footprint,References,Quantity\n"
+            "Header Co,HDR-001,Connector_PinHeader_2.54mm:PinHeader_1x02_P2.54mm_Vertical,J1,1\n"
+            "Yageo,RES-0603-10K,10k,R1,1\n"
         )

@@ -3,7 +3,7 @@ from pathlib import Path
 from pykicad.models.netlist import Netlist
 from pykicad.models.pcb import Pcb
 from pykicad.models.schematic import Schematic
-from pykicad.parser.declarative import read_from_file, read_from_string
+from pykicad.parser.declarative import read_from_file, read_from_string, write_to_file
 
 
 NETLIST_TEXT = """
@@ -96,6 +96,22 @@ UNKNOWN_PCB_TEXT = """
 """.strip()
 
 
+SINGLE_LAYER_PAD_PCB_TEXT = """
+(kicad_pcb
+  (version 20260206)
+  (generator "pcbnew")
+  (footprint "Test:PasteOnly"
+    (layer "F.Cu")
+    (pad "" smd roundrect
+      (at 0 0)
+      (size 1 1)
+      (layers "F.Paste")
+    )
+  )
+)
+""".strip()
+
+
 def test_declarative_parser_reads_sample_board_fixture() -> None:
     pcb = read_from_file("testdata/STM32F4_REV2.kicad_pcb")
 
@@ -131,3 +147,22 @@ def test_declarative_parser_keeps_unknown_tags() -> None:
     assert isinstance(pcb, Pcb)
     assert getattr(pcb, "mystery_root") == {"flag": "yes"}
     assert getattr(pcb.footprint[0], "mystery_fp") == {"enabled": "yes"}
+
+
+def test_declarative_parser_wraps_single_value_collection_nodes() -> None:
+    pcb = read_from_string(SINGLE_LAYER_PAD_PCB_TEXT)
+
+    assert isinstance(pcb, Pcb)
+    assert pcb.footprint[0].pads[0].layers == ["F.Paste"]
+
+
+def test_declarative_parser_round_trips_sample_board_without_changes(tmp_path) -> None:
+    source_path = Path("testdata/STM32F4_REV2.kicad_pcb")
+    original_text = source_path.read_text(encoding="utf-8")
+
+    pcb = read_from_file(source_path)
+    output_path = tmp_path / "STM32F4_REV2-roundtrip.kicad_pcb"
+
+    written_path = write_to_file(pcb, output_path)
+
+    assert written_path.read_text(encoding="utf-8") == original_text

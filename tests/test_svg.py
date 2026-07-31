@@ -9,39 +9,62 @@ class TestPcbSvgExport:
             {
                 "version": 20240101,
                 "generator": "pcbnew",
-                "gr_line": {"start": [0, 0], "end": [20, 0], "width": 0.3},
-                "gr_circle": {"center": [10, 10], "end": [13, 10], "width": 0.2},
-                "gr_text": {"_required": "U1", "at": [5, 5, 45]},
-                "segment": {
-                    "start": [0, 0],
-                    "end": [0, 15],
-                    "width": 0.5,
-                    "layer": "F.Cu",
-                    "net": 1,
-                },
-                "via": {
-                    "at": [10, 5],
-                    "size": 1.2,
-                    "drill": 0.6,
-                    "layers": ["F.Cu", "B.Cu"],
-                },
-                "arc": {
-                    "start": [20, 0],
-                    "mid": [25, 5],
-                    "end": [20, 10],
-                    "width": 0.25,
-                    "layer": "B.Cu",
-                    "net": 1,
-                },
-                "zone": {
-                    "net": 1,
-                    "net_name": "GND",
-                    "layer": "F.Cu",
-                    "layers": ["F.Cu"],
-                    "hatch": ["edge", 0.5],
-                    "polygon": {"pts": {"xy": [[0, 0], [20, 0], [20, 10], [0, 10]]}},
-                    "min_thickness": 0.15,
-                },
+                "graphic_item": [
+                    {
+                        "graphic_type": "gr_line",
+                        "start": [0, 0],
+                        "end": [20, 0],
+                        "width": 0.3,
+                    },
+                    {
+                        "graphic_type": "gr_circle",
+                        "center": [10, 10],
+                        "end": [13, 10],
+                        "width": 0.2,
+                    },
+                    {
+                        "graphic_type": "gr_text",
+                        "text": "U1",
+                        "at": [5, 5, 45],
+                    },
+                ],
+                "track": [
+                    {
+                        "track_type": "segment",
+                        "start": [0, 0],
+                        "end": [0, 15],
+                        "width": 0.5,
+                        "layer": "F.Cu",
+                        "net": 1,
+                    },
+                    {
+                        "track_type": "via",
+                        "at": [10, 5],
+                        "size": 1.2,
+                        "drill": 0.6,
+                        "layers": ["F.Cu", "B.Cu"],
+                    },
+                    {
+                        "track_type": "arc",
+                        "start": [20, 0],
+                        "mid": [25, 5],
+                        "end": [20, 10],
+                        "width": 0.25,
+                        "layer": "B.Cu",
+                        "net": 1,
+                    },
+                ],
+                "zone": [
+                    {
+                        "net": 1,
+                        "net_name": "GND",
+                        "layer": "F.Cu",
+                        "layers": ["F.Cu"],
+                        "hatch": ["edge", 0.5],
+                        "polygon": {"pts": {"xy": [[0, 0], [20, 0], [20, 10], [0, 10]]}},
+                        "min_thickness": 0.15,
+                    }
+                ],
             }
         )
 
@@ -60,21 +83,30 @@ class TestPcbSvgExport:
             {
                 "version": 20240101,
                 "generator": "pcbnew",
-                "footprint": {
-                    "_required": "Test:Part",
-                    "layer": "F.Cu",
-                    "at": [50, 25, 90],
-                    "pad": {
-                        "_requireds": ["1", "smd", "rect"],
-                        "at": [2, 0, 0],
-                        "size": [1.6, 0.8],
-                        "layers": ["F.Cu"],
-                    },
-                    "fp_text": {
-                        "_requireds": ["reference", "REF**"],
-                        "at": [0, -2, 0],
-                    },
-                },
+                "footprint": [
+                    {
+                        "name": "Test:Part",
+                        "layer": "F.Cu",
+                        "at": [50, 25, 90],
+                        "pads": [
+                            {
+                                "number": "1",
+                                "pad_type": "smd",
+                                "shape": "rect",
+                                "at": [2, 0, 0],
+                                "size": [1.6, 0.8],
+                                "layers": ["F.Cu"],
+                            }
+                        ],
+                        "fp_text": [
+                            {
+                                "name": "reference",
+                                "value": "REF**",
+                                "at": [0, -2, 0],
+                            }
+                        ],
+                    }
+                ],
             }
         )
 
@@ -89,7 +121,14 @@ class TestPcbSvgExport:
             {
                 "version": 20240101,
                 "generator": "pcbnew",
-                "gr_line": {"start": [0, 0], "end": [10, 0], "width": 0.2},
+                "graphic_item": [
+                    {
+                        "graphic_type": "gr_line",
+                        "start": [0, 0],
+                        "end": [10, 0],
+                        "width": 0.2,
+                    }
+                ],
             }
         )
 

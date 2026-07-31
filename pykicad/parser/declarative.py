@@ -66,6 +66,12 @@ def _append_many(data: dict[str, Any], key: str, value: Any) -> None:
     data.setdefault(key, []).append(value)
 
 
+def _as_collection_value(value: Any) -> list[Any]:
+    if isinstance(value, list):
+        return value
+    return [value]
+
+
 def _set_required(data: dict[str, Any], values: list[Any]) -> None:
     if not values:
         return
@@ -242,7 +248,7 @@ def _parse_model(model_type: type[BaseModel], node: list[Any]) -> Any:
             if is_collection and inferred_model is not None:
                 _append_many(data, tag, value)
             elif is_collection:
-                data[tag] = value
+                data[tag] = _as_collection_value(value)
             else:
                 _append_value(data, tag, value)
             continue
@@ -286,11 +292,27 @@ def parse_document_sexp(sexp: list[Any]) -> DocumentModel:
 
 
 def read_from_string(content: str) -> DocumentModel:
-    return parse_document_sexp(Sexp(content))
+    document = parse_document_sexp(Sexp(content))
+    if isinstance(document, pcb_types.Pcb):
+        document._remember_kicad_source(content)
+    return document
 
 
 def read_from_file(file_path: str | Path) -> DocumentModel:
     return read_from_string(Path(file_path).read_text(encoding="utf-8"))
+
+
+def write_to_string(document: DocumentModel) -> str:
+    if isinstance(document, pcb_types.Pcb):
+        return document.to_kicad_pcb()
+
+    raise ValueError("Writing is currently only supported for KiCad PCB documents.")
+
+
+def write_to_file(document: DocumentModel, file_path: str | Path) -> Path:
+    output_path = Path(file_path)
+    output_path.write_text(write_to_string(document), encoding="utf-8")
+    return output_path
 
 
 MODEL_SPECS: dict[type[BaseModel], ModelSpec] = {

@@ -211,3 +211,10 @@ uv.lock
 .python-version
 examples/
 .DS_Store
+
+# Reproducible, locally downloaded KiCad regression corpus.
+# Keep the builder and documentation tracked; upstream projects can be large and
+# have licenses that do not permit republishing them as part of this repository.
+corpus/repos/
+corpus/manifest.jsonl
+corpus/index.json

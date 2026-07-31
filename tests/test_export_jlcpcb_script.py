@@ -27,11 +27,11 @@ def _footprint(
         "name": footprint_name,
         "layer": layer,
         "at": at,
-        "fp_texts": [
+        "fp_text": [
             {"name": "reference", "value": reference},
             {"name": "value", "value": value},
         ],
-        "properties": [
+        "property": [
             {"name": name, "value": property_value}
             for name, property_value in (properties or [])
         ],
@@ -45,7 +45,7 @@ class TestExportJlcpcbScript:
             {
                 "version": 20240101,
                 "generator": "pcbnew",
-                "footprints": [
+                "footprint": [
                     _footprint(
                         "R10",
                         "10k",
@@ -100,7 +100,7 @@ class TestExportJlcpcbScript:
             {
                 "version": 20240101,
                 "generator": "pcbnew",
-                "footprints": [
+                "footprint": [
                     _footprint(
                         "R2",
                         "10k",

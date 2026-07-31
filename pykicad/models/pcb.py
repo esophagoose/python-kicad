@@ -4,7 +4,7 @@ import enum
 from pathlib import Path
 from typing import Annotated, Any, Dict, List, Literal, Optional, Union
 
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Field, PrivateAttr, model_validator
 
 from .base import BaseListModel, Point
 
@@ -667,6 +667,9 @@ class Group(PcbModel):
 
 
 class Pcb(PcbModel):
+    _kicad_source: Optional[str] = PrivateAttr(default=None)
+    _kicad_snapshot: Optional[Dict[str, Any]] = PrivateAttr(default=None)
+
     version: int
     generator: str
     generator_version: Optional[str] = None
@@ -682,6 +685,38 @@ class Pcb(PcbModel):
     embedded_fonts: Optional[bool] = None
     zone: List[Zone] = Field(default_factory=list)
     group: List[Group] = Field(default_factory=list)
+
+    def _snapshot_state(self) -> Dict[str, Any]:
+        return self.model_dump(mode="python", by_alias=True)
+
+    def _remember_kicad_source(self, content: str) -> None:
+        self._kicad_source = content
+        self._kicad_snapshot = self._snapshot_state()
+
+    def to_kicad_pcb(self) -> str:
+        if self._kicad_source is None or self._kicad_snapshot is None:
+            raise ValueError(
+                "Exact PCB writing is only available for boards loaded via read_from_file() "
+                "or read_from_string()."
+            )
+
+        if self._snapshot_state() != self._kicad_snapshot:
+            raise ValueError(
+                "This PCB model has changed since it was parsed, and structured PCB "
+                "serialization is not implemented yet."
+            )
+
+        return self._kicad_source
+
+    def write_kicad_pcb(
+        self,
+        path: str | Path,
+        *,
+        encoding: str = "utf-8",
+    ) -> Path:
+        output_path = Path(path)
+        output_path.write_text(self.to_kicad_pcb(), encoding=encoding)
+        return output_path
 
     def to_svg(
         self,

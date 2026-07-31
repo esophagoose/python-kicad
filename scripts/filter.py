@@ -8,7 +8,7 @@ from pathlib import Path
 from typing import Any
 
 from pykicad.models.pcb import Footprint, Pad, Pcb
-from pykicad.parser.kicad_sexp import read_in_pcb_from_kicad_pcb
+from pykicad.parser.declarative import read_from_file
 
 
 PAD_TYPE_CHOICES = ("smd", "thru_hole", "connect", "np_thru_hole")
@@ -26,16 +26,16 @@ def _position_data(position: Any) -> dict[str, float] | None:
 
 def _properties_map(footprint: Footprint) -> dict[str, str]:
     result: dict[str, str] = {}
-    for prop in footprint.properties:
+    for prop in footprint.property:
         result[prop.name] = prop.value
     return result
 
 
 def _fp_text_value(footprint: Footprint, name: str) -> str | None:
-    for text in footprint.fp_texts:
+    for text in footprint.fp_text:
         if text.name.lower() == name.lower():
             return text.value
-    for prop in footprint.properties:
+    for prop in footprint.property:
         if prop.name.lower() == name.lower():
             return prop.value
     return None
@@ -109,7 +109,7 @@ def _absolute_pad_position(
 
 def footprint_records(board: Pcb) -> list[dict[str, Any]]:
     records: list[dict[str, Any]] = []
-    for footprint in board.footprints:
+    for footprint in board.footprint:
         properties = _properties_map(footprint)
         records.append(
             {
@@ -126,7 +126,7 @@ def footprint_records(board: Pcb) -> list[dict[str, Any]]:
 
 def pad_records(board: Pcb) -> list[dict[str, Any]]:
     records: list[dict[str, Any]] = []
-    for footprint in board.footprints:
+    for footprint in board.footprint:
         footprint_position = _position_data(footprint.at)
         footprint_reference = _footprint_reference(footprint)
         footprint_value = _footprint_value(footprint)
@@ -284,7 +284,9 @@ def build_parser() -> argparse.ArgumentParser:
 
 def main(argv: list[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
-    board = read_in_pcb_from_kicad_pcb(args.board)
+    board = read_from_file(args.board)
+    if not isinstance(board, Pcb):
+        raise ValueError("Expected a KiCad PCB document.")
     if args.kind == "footprints":
         records = filter_footprints(
             board,
