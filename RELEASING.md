@@ -19,14 +19,27 @@ Require reviewer approval for the production `pypi` environment.
 
 ## Validate a candidate
 
-1. Update the version in `pyproject.toml` and add its changelog entry.
-2. Run the complete test suite:
+1. Create and activate a clean virtual environment, then install the project
+   with its development dependencies:
+
+   ```console
+   python3 -m venv .venv
+   source .venv/bin/activate
+   python -m pip install --upgrade pip
+   python -m pip install -e ".[dev]"
+   ```
+
+   The development extra includes `pytest-cov`, which provides the coverage
+   options configured in `pyproject.toml`.
+
+2. Update the version in `pyproject.toml` and add its changelog entry.
+3. Run the complete test suite:
 
    ```console
    python -m pytest
    ```
 
-3. Build and inspect both distributions:
+4. Build and inspect both distributions:
 
    ```console
    python -m build
@@ -34,10 +47,10 @@ Require reviewer approval for the production `pypi` environment.
    python scripts/check_distribution.py dist/*
    ```
 
-4. Commit the release changes and wait for CI to pass.
-5. Run the `Publish distributions` workflow manually. Manual runs publish to
+5. Commit the release changes and wait for CI to pass.
+6. Run the `Publish distributions` workflow manually. Manual runs publish to
    TestPyPI only.
-6. Install the candidate in a clean environment, resolving dependencies from
+7. Install the candidate in a clean environment, resolving dependencies from
    PyPI:
 
    ```console
@@ -47,7 +60,7 @@ Require reviewer approval for the production `pypi` environment.
      python-kicad==0.5.0
    ```
 
-7. From outside the source checkout, import `pykicad` and parse a representative
+8. From outside the source checkout, import `pykicad` and parse a representative
    schematic and board.
 
 ## Publish to PyPI
