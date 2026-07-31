@@ -1,0 +1,82 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches:
+      - main
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: Python ${{ matrix.python-version }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version:
+          - "3.10"
+          - "3.11"
+          - "3.12"
+          - "3.13"
+          - "3.14"
+
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+          cache: pip
+      - name: Install project
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -e ".[dev]"
+      - name: Test minimum Pydantic version
+        if: matrix.python-version == '3.10'
+        run: python -m pip install "pydantic==2.10.6"
+      - name: Run tests
+        run: python -m pytest
+
+  package:
+    name: Build and inspect distributions
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.14"
+          cache: pip
+      - name: Install build tools
+        run: python -m pip install "build>=1.2.2" "twine>=6.1.0"
+      - name: Build distributions
+        run: python -m build
+      - name: Validate metadata and contents
+        run: |
+          python -m twine check dist/*
+          python scripts/check_distribution.py dist/*
+      - name: Smoke-test wheel and source archive
+        run: |
+          wheel="$(pwd)/$(find dist -maxdepth 1 -name '*.whl' -print -quit)"
+          sdist="$(pwd)/$(find dist -maxdepth 1 -name '*.tar.gz' -print -quit)"
+          python -m venv /tmp/python-kicad-wheel
+          /tmp/python-kicad-wheel/bin/python -m pip install "$wheel"
+          (
+            cd /tmp
+            /tmp/python-kicad-wheel/bin/python -c \
+              "import importlib.metadata, pykicad; assert pykicad.__version__ == importlib.metadata.version('python-kicad'); assert pykicad.read_from_string('(kicad_pcb (version 20240101) (generator pcbnew))').version == 20240101"
+          )
+          python -m venv /tmp/python-kicad-sdist
+          /tmp/python-kicad-sdist/bin/python -m pip install "$sdist"
+          (
+            cd /tmp
+            /tmp/python-kicad-sdist/bin/python -c \
+              "import importlib.metadata, pykicad; assert pykicad.__version__ == importlib.metadata.version('python-kicad')"
+          )
+      - uses: actions/upload-artifact@v4
+        with:
+          name: python-kicad-distributions
+          path: dist/
+          if-no-files-found: error

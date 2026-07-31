@@ -1,27 +1,59 @@
 [project]
-name = "pykicad"
-version = "0.4"
-description = "Python library for KiCad Files"
+name = "python-kicad"
+version = "0.5.0"
+description = "Pydantic models and parsers for KiCad 6 and newer design files"
 readme = "README.md"
-requires-python = ">=3.9"
+requires-python = ">=3.10"
+license = "MIT"
+license-files = ["LICENSE"]
+authors = [
+    { name = "esophagoose" },
+]
+keywords = ["kicad", "eda", "pcb", "schematic", "parser", "pydantic"]
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Intended Audience :: Developers",
+    "Operating System :: OS Independent",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.10",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Programming Language :: Python :: 3.14",
+    "Topic :: Scientific/Engineering :: Electronic Design Automation (EDA)",
+    "Typing :: Typed",
+]
 dependencies = [
-    "simp_sexp>=0.3.0",
-    "pydantic>=2.10.6",
+    "pydantic>=2.10.6,<3",
 ]
 
-[build-system]
-requires = ["setuptools>=61.0", "wheel"]
-build-backend = "setuptools.build_meta"
-
-[tool.setuptools.packages.find]
-include = ["pykicad*", "scripts*"]
-exclude = ["tests*", "testdata*", "examples*"]
+[project.urls]
+Homepage = "https://github.com/esophagoose/python-kicad"
+Repository = "https://github.com/esophagoose/python-kicad"
+Issues = "https://github.com/esophagoose/python-kicad/issues"
 
 [project.optional-dependencies]
 dev = [
+    "build>=1.2.2",
     "pytest>=7.0.0",
-    "pytest-cov>=4.0.0",
+    "pytest-cov>=6.2.1",
+    "simp_sexp>=0.3.0",
+    "twine>=6.1.0",
 ]
+
+[build-system]
+requires = ["setuptools>=77.0.3", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools]
+include-package-data = true
+
+[tool.setuptools.packages.find]
+include = ["pykicad*"]
+exclude = ["scripts*", "tests*", "testdata*", "examples*"]
+
+[tool.setuptools.package-data]
+pykicad = ["py.typed"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
@@ -56,10 +88,4 @@ exclude_lines = [
     "if __name__ == .__main__.:",
     "class .*\\bProtocol\\):",
     "@(abc\\.)?abstractmethod",
-]
-
-[dependency-groups]
-dev = [
-    "pytest>=7.0.0",
-    "pytest-cov>=6.2.1",
 ]

@@ -1,0 +1,12 @@
+include LICENSE
+include README.md
+include CHANGELOG.md
+include RELEASING.md
+include pyproject.toml
+recursive-include pykicad *.py py.typed
+recursive-include scripts *.py
+recursive-include testdata *
+recursive-include tests *.py *.md
+global-exclude .DS_Store
+global-exclude *.py[cod]
+global-exclude __pycache__

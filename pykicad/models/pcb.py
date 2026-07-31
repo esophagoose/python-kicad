@@ -815,39 +815,3 @@ class Pcb(PcbModel):
         output_path = Path(path)
         output_path.write_text(self.to_kicad_pcb(), encoding=encoding)
         return output_path
-
-    def to_svg(
-        self,
-        *,
-        padding: float = 10.0,
-        background: str = "#ffffff",
-        include_text: bool = True,
-    ) -> str:
-        from pykicad.svg import pcb_to_svg
-
-        return pcb_to_svg(
-            self,
-            padding=padding,
-            background=background,
-            include_text=include_text,
-        )
-
-    def write_svg(
-        self,
-        path: str | Path,
-        *,
-        padding: float = 10.0,
-        background: str = "#ffffff",
-        include_text: bool = True,
-        encoding: str = "utf-8",
-    ) -> Path:
-        output_path = Path(path)
-        output_path.write_text(
-            self.to_svg(
-                padding=padding,
-                background=background,
-                include_text=include_text,
-            ),
-            encoding=encoding,
-        )
-        return output_path
