@@ -10,12 +10,17 @@ class Point(BaseModel):
     @model_validator(mode="before")
     @classmethod
     def convert(cls, data: Any) -> Any:
+        if not isinstance(data, (list, tuple)):
+            return data
         return {"x": data[0], "y": data[1]}
+
 
 class BaseListModel(BaseModel):
     @model_validator(mode="before")
     @classmethod
     def convert(cls, data: list) -> Dict[str, Any]:
+        if not isinstance(data, (list, tuple)):
+            return data
         var_names = cls.model_json_schema()["properties"].keys()
         return dict(zip(var_names, data))
 

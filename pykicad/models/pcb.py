@@ -4,9 +4,18 @@ import enum
 from pathlib import Path
 from typing import Annotated, Any, Dict, List, Literal, Optional, Union
 
-from pydantic import BaseModel, ConfigDict, Field, PrivateAttr, model_validator
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    PrivateAttr,
+    field_validator,
+    model_validator,
+)
 
 from .base import BaseListModel, Point
+
+PageValue = Union[str, List[Union[str, float]]]
 
 
 def _flatten_scalar(value: Any) -> Any:
@@ -57,6 +66,19 @@ def _extract_points(data: Any) -> List[Point]:
     return []
 
 
+def _split_layer_flags(data: Any) -> Any:
+    if not isinstance(data, dict):
+        return data
+    data = dict(data)
+    layer = data.get("layer")
+    if not isinstance(layer, list) or not layer:
+        return data
+    data["layer"] = layer[0]
+    if "knockout" in layer[1:]:
+        data["knockout"] = True
+    return data
+
+
 class PcbModel(BaseModel):
     model_config = ConfigDict(extra="allow", populate_by_name=True)
 
@@ -71,6 +93,8 @@ class Position(BaseListModel):
     def convert(cls, data: Any) -> Any:
         if isinstance(data, list):
             data = [item for item in data if isinstance(item, (int, float))]
+            if len(data) < 2:
+                return data
             return {
                 "x": data[0],
                 "y": data[1],
@@ -269,6 +293,12 @@ class Property(PcbModel):
     effects: Optional[Effects] = None
     hide: Optional[bool] = None
     unlocked: Optional[bool] = None
+    knockout: Optional[bool] = None
+
+    @model_validator(mode="before")
+    @classmethod
+    def split_layer_flags(cls, data: Any) -> Any:
+        return _split_layer_flags(data)
 
 
 class FpText(PcbModel):
@@ -279,6 +309,12 @@ class FpText(PcbModel):
     layer: Optional[str] = None
     tstamp: Optional[str] = None
     effects: Optional[Effects] = None
+    knockout: Optional[bool] = None
+
+    @model_validator(mode="before")
+    @classmethod
+    def split_layer_flags(cls, data: Any) -> Any:
+        return _split_layer_flags(data)
 
 
 class NetRef(BaseListModel):
@@ -451,6 +487,13 @@ class Footprint(PcbModel):
     tstamp: Optional[str] = None
     uuid: Optional[str] = None
 
+    @field_validator("tedit", mode="before")
+    @classmethod
+    def preserve_tedit(cls, value: Any) -> Any:
+        if value is None or isinstance(value, str):
+            return value
+        return getattr(value, "raw", str(value))
+
 
 class GraphicText(PcbModel):
     graphic_type: Literal["gr_text"] = Field(default="gr_text", alias="_graphic_type")
@@ -520,10 +563,22 @@ class Segment(PcbModel):
     end: Point
     width: float
     layer: str
+    layers: List[str] = Field(default_factory=list)
     net: Optional[Union[int, str]] = None
     locked: Optional[bool] = None
     tstamp: Optional[str] = None
     uuid: Optional[str] = None
+
+    @model_validator(mode="before")
+    @classmethod
+    def accept_layer_list(cls, data: Any) -> Any:
+        if not isinstance(data, dict):
+            return data
+        data = dict(data)
+        layers = data.get("layers")
+        if "layer" not in data and isinstance(layers, list) and layers:
+            data["layer"] = layers[0]
+        return data
 
 
 class TrackVia(PcbModel):
@@ -535,7 +590,7 @@ class TrackVia(PcbModel):
     layers: List[str] = Field(default_factory=list)
     remove_unused_layers: Optional[bool] = None
     keep_end_layers: Optional[bool] = None
-    zone_layer_connections: Optional[bool] = None
+    zone_layer_connections: Optional[Union[bool, List[str]]] = None
     untented_top: Optional[bool] = None
     untented_bottom: Optional[bool] = None
     solder_mask_margin: Optional[float] = None
@@ -543,6 +598,18 @@ class TrackVia(PcbModel):
     locked: Optional[bool] = None
     net: Optional[Union[int, str]] = None
     tstamp: Optional[str] = None
+
+    @field_validator("zone_layer_connections", mode="before")
+    @classmethod
+    def normalize_zone_layer_connections(cls, value: Any) -> Any:
+        if isinstance(value, str) and value.lower() not in {
+            "yes",
+            "no",
+            "true",
+            "false",
+        }:
+            return [value]
+        return value
 
 
 class Arc(PcbModel):
@@ -661,9 +728,20 @@ class Zone(PcbModel):
 class Group(PcbModel):
     name: str
     locked: Optional[bool] = None
-    id: str
+    id: Optional[str] = None
     uuid: Optional[str] = None
     members: List[str] = Field(default_factory=list)
+
+    @model_validator(mode="after")
+    def require_identifier(self) -> "Group":
+        if self.id is None and self.uuid is None:
+            raise ValueError("group requires either id or uuid")
+        return self
+
+    @property
+    def identifier(self) -> str:
+        assert self.uuid is not None or self.id is not None
+        return self.uuid if self.uuid is not None else self.id  # type: ignore[return-value]
 
 
 class Pcb(PcbModel):
@@ -674,7 +752,7 @@ class Pcb(PcbModel):
     generator: str
     generator_version: Optional[str] = None
     general: Optional[General] = None
-    paper: Optional[str] = None
+    paper: Optional[PageValue] = None
     layers: List[Layer] = Field(default_factory=list)
     # setup: Optional[Setup] = None
     property: List[Property] = Field(default_factory=list)
@@ -685,6 +763,26 @@ class Pcb(PcbModel):
     embedded_fonts: Optional[bool] = None
     zone: List[Zone] = Field(default_factory=list)
     group: List[Group] = Field(default_factory=list)
+
+    @model_validator(mode="before")
+    @classmethod
+    def split_legacy_generator(cls, data: Any) -> Any:
+        if not isinstance(data, dict):
+            return data
+        data = dict(data)
+        generator = data.get("generator")
+        if isinstance(generator, list) and generator:
+            data["generator"] = generator[0]
+            if len(generator) > 1 and "generator_version" not in data:
+                data["generator_version"] = generator[1]
+        return data
+
+    @field_validator("generator_version", mode="before")
+    @classmethod
+    def preserve_generator_version(cls, value: Any) -> Any:
+        if value is None or isinstance(value, str):
+            return value
+        return getattr(value, "raw", str(value))
 
     def _snapshot_state(self) -> Dict[str, Any]:
         return self.model_dump(mode="python", by_alias=True)

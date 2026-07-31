@@ -2,10 +2,10 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 from pathlib import Path
+import re
 from typing import Any, Callable, TypeAlias, get_args, get_origin
 
 from pydantic import BaseModel
-from simp_sexp import Sexp
 
 import pykicad.models.netlist as kicad_netlist
 import pykicad.models.pcb as pcb_types
@@ -14,6 +14,105 @@ import pykicad.models.schematic as sch_types
 
 DocumentModel: TypeAlias = pcb_types.Pcb | sch_types.Schematic | kicad_netlist.Netlist
 ParserFn: TypeAlias = Callable[[list[Any]], Any]
+
+
+class IntAtom(int):
+    """An integer atom that retains its exact source spelling."""
+
+    raw: str
+
+    def __new__(cls, raw: str) -> "IntAtom":
+        value = super().__new__(cls, int(raw, 10))
+        value.raw = raw
+        return value
+
+
+class FloatAtom(float):
+    """A floating-point atom that retains its exact source spelling."""
+
+    raw: str
+
+    def __new__(cls, raw: str) -> "FloatAtom":
+        value = super().__new__(cls, float(raw))
+        value.raw = raw
+        return value
+
+
+_INTEGER_ATOM = re.compile(r"[+-]?\d+\Z")
+_FLOAT_ATOM = re.compile(
+    r"[+-]?(?:(?:\d+\.\d*|\.\d+)(?:[eE][+-]?\d+)?|\d+[eE][+-]?\d+)\Z"
+)
+
+
+def _parse_atom(raw: str) -> str | IntAtom | FloatAtom:
+    if _INTEGER_ATOM.fullmatch(raw):
+        return IntAtom(raw)
+    if _FLOAT_ATOM.fullmatch(raw):
+        return FloatAtom(raw)
+    return raw
+
+
+def parse_sexp(content: str) -> list[Any]:
+    """Parse an s-expression while preserving every atom's source spelling."""
+    outer: list[Any] = []
+    stack: list[list[Any]] = [outer]
+    token: list[str] = []
+    quote: str | None = None
+    quoted: list[str] = []
+    index = 0
+
+    def flush_token() -> None:
+        if token:
+            stack[-1].append(_parse_atom("".join(token)))
+            token.clear()
+
+    while index < len(content):
+        character = content[index]
+        if quote is not None:
+            if character == "\\" and index + 1 < len(content):
+                following = content[index + 1]
+                if following in {'"', "'", "\\"}:
+                    quoted.append(following)
+                else:
+                    quoted.extend((character, following))
+                index += 2
+                continue
+            if character == quote:
+                stack[-1].append("".join(quoted))
+                quoted.clear()
+                quote = None
+            else:
+                quoted.append(character)
+            index += 1
+            continue
+
+        if character in {'"', "'"}:
+            flush_token()
+            quote = character
+        elif character == "(":
+            flush_token()
+            child: list[Any] = []
+            stack[-1].append(child)
+            stack.append(child)
+        elif character == ")":
+            flush_token()
+            if len(stack) == 1:
+                raise ValueError("Unexpected ')' in S-expression")
+            stack.pop()
+        elif character.isspace():
+            flush_token()
+        else:
+            token.append(character)
+        index += 1
+
+    if quote is not None:
+        raise ValueError("Unclosed quote in S-expression")
+    flush_token()
+    if len(stack) != 1:
+        raise ValueError("Unclosed '(' in S-expression")
+    if len(outer) == 1 and isinstance(outer[0], list):
+        return outer[0]
+    return outer
 
 
 @dataclass(frozen=True)
@@ -158,7 +257,10 @@ def _parse_property_node(node: list[Any]) -> dict[str, Any]:
     }
     for child in node[3:]:
         if _is_named_node(child):
-            data[child[0]] = _parse_node_body(child[1:])
+            if child[0] == "effects":
+                data[child[0]] = _parse_model(sch_types.Effects, child)
+            else:
+                data[child[0]] = _parse_node_body(child[1:])
     return data
 
 
@@ -292,7 +394,7 @@ def parse_document_sexp(sexp: list[Any]) -> DocumentModel:
 
 
 def read_from_string(content: str) -> DocumentModel:
-    document = parse_document_sexp(Sexp(content))
+    document = parse_document_sexp(parse_sexp(content))
     if isinstance(document, pcb_types.Pcb):
         document._remember_kicad_source(content)
     return document
@@ -348,6 +450,7 @@ MODEL_SPECS: dict[type[BaseModel], ModelSpec] = {
     ),
     pcb_types.Pcb: ModelSpec(
         tag_rules={
+            "general": TagRule("general", model=pcb_types.General),
             "layers": TagRule("layers", parser=lambda node: _parse_node_body(node[1:])),
             "gr_text": TagRule("graphic_item", many=True, model=pcb_types.GraphicText),
             "gr_line": TagRule("graphic_item", many=True, model=pcb_types.GraphicLine),
@@ -362,6 +465,11 @@ MODEL_SPECS: dict[type[BaseModel], ModelSpec] = {
     ),
     sch_types.Property: ModelSpec(positional_fields=("name", "value")),
     sch_types.Comment: ModelSpec(positional_fields=("number", "value")),
+    sch_types.Effects: ModelSpec(
+        tag_rules={
+            "justify": TagRule("justify", model=sch_types.Justify),
+        },
+    ),
     sch_types.LibrarySymbol: ModelSpec(
         positional_fields=("library",),
         tag_rules={
@@ -382,7 +490,7 @@ MODEL_SPECS: dict[type[BaseModel], ModelSpec] = {
     sch_types.Label: ModelSpec(positional_fields=("name",)),
     sch_types.TitleBlock: ModelSpec(
         tag_rules={
-            "comment": TagRule("comments", many=True),
+            "comment": TagRule("comments", many=True, model=sch_types.Comment),
         },
     ),
     sch_types.SchematicSymbol: ModelSpec(

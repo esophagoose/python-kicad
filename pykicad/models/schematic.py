@@ -1,11 +1,19 @@
 from enum import Enum
 from typing import Annotated, Any, Dict, List, Optional, Union
 
-from pydantic import BaseModel, BeforeValidator, ConfigDict, Field, model_validator
+from pydantic import (
+    BaseModel,
+    BeforeValidator,
+    ConfigDict,
+    Field,
+    field_validator,
+    model_validator,
+)
 
 from .base import BaseListModel, Point
 
-ColorType = tuple[int, int, int, int]
+ColorType = tuple[int, int, int, float]
+PageValue = Union[str, List[Union[str, float]]]
 
 
 class SchematicModel(BaseModel):
@@ -15,7 +23,14 @@ class SchematicModel(BaseModel):
 def _get_points(points: Any) -> List["Point"]:
     if isinstance(points, dict):
         if "xy" in points:
-            return points["xy"]
+            coordinates = points["xy"]
+            if (
+                isinstance(coordinates, list)
+                and coordinates
+                and all(not isinstance(item, (dict, list, BaseModel)) for item in coordinates)
+            ):
+                return [coordinates]
+            return coordinates
         if "xys" in points:
             return points["xys"]
     return points
@@ -57,6 +72,7 @@ class FillType(str, Enum):
     NONE = "none"
     OUTLINE = "outline"
     BACKGROUND = "background"
+    COLOR = "color"
 
 
 class FontSize(BaseListModel):
@@ -72,8 +88,15 @@ class Font(SchematicModel):
 
 
 class Justify(BaseListModel):
-    horizontal: str
-    vertical: str
+    horizontal: Optional[str] = None
+    vertical: Optional[str] = None
+
+    @model_validator(mode="before")
+    @classmethod
+    def accept_single_value(cls, data: Any) -> Any:
+        if isinstance(data, str):
+            return {"horizontal": data}
+        return data
 
 
 class Effects(SchematicModel):
@@ -104,11 +127,12 @@ class Points(SchematicModel):
 
 class Stroke(SchematicModel):
     width: float
-    type: str
+    type: str = "default"
 
 
 class Fill(SchematicModel):
     type: FillType
+    color: Optional[ColorType] = None
 
 
 class Polyline(SchematicModel):
@@ -130,9 +154,15 @@ class PinType(str, Enum):
     PASSIVE = "passive"
     INPUT = "input"
     OUTPUT = "output"
+    TRI_STATE = "tri_state"
     POWER_IN = "power_in"
     POWER_OUT = "power_out"
     BIDIRECTIONAL = "bidirectional"
+    OPEN_COLLECTOR = "open_collector"
+    OPEN_EMITTER = "open_emitter"
+    NO_CONNECT = "no_connect"
+    UNSPECIFIED = "unspecified"
+    FREE = "free"
 
 
 class Property(SchematicModel):
@@ -228,7 +258,7 @@ class Wire(SchematicModel):
 class Junction(SchematicModel):
     at: Point
     diameter: float
-    color: ColorType
+    color: Optional[ColorType] = None
     uuid: Optional[str] = None
 
 
@@ -254,6 +284,11 @@ class SchematicSymbol(SchematicModel):
 class Comment(SchematicModel):
     number: str
     value: str
+
+    @field_validator("number", mode="before")
+    @classmethod
+    def preserve_number_text(cls, value: Any) -> str:
+        return getattr(value, "raw", str(value))
 
 
 class TitleBlock(SchematicModel):
@@ -295,9 +330,9 @@ class Label(SchematicModel):
 class Schematic(SchematicModel):
     version: int
     generator: str
-    generator_version: str
-    uuid: str
-    paper: str
+    generator_version: Optional[str] = None
+    uuid: Optional[str] = None
+    paper: PageValue
     title_block: Optional[TitleBlock] = None
     lib_symbols: List[LibrarySymbol] = Field(default_factory=list)
     symbols: List[SchematicSymbol] = Field(default_factory=list)
@@ -309,6 +344,13 @@ class Schematic(SchematicModel):
     hierarchical_labels: List[Label] = Field(default_factory=list)
     labels: List[Label] = Field(default_factory=list)
     sheet_instances: Optional[Any] = None
+
+    @field_validator("generator_version", mode="before")
+    @classmethod
+    def preserve_generator_version(cls, value: Any) -> Any:
+        if value is None or isinstance(value, str):
+            return value
+        return getattr(value, "raw", str(value))
 
     @model_validator(mode="before")
     @classmethod
