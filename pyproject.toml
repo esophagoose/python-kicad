@@ -27,6 +27,9 @@ dependencies = [
     "pydantic>=2.10.6,<3",
 ]
 
+[project.scripts]
+pykicad = "pykicad.cli:main"
+
 [project.urls]
 Homepage = "https://github.com/esophagoose/python-kicad"
 Repository = "https://github.com/esophagoose/python-kicad"
@@ -52,7 +55,13 @@ include = ["pykicad*"]
 exclude = ["scripts*", "tests*", "testdata*", "examples*"]
 
 [tool.setuptools.package-data]
-pykicad = ["py.typed"]
+pykicad = [
+    "py.typed",
+    "skills/pykicad-cli/*.md",
+    "skills/pykicad-cli/agents/*.yaml",
+    "skills/pykicad-cli/references/*.md",
+    "skills/pykicad-cli/references/*.json",
+]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

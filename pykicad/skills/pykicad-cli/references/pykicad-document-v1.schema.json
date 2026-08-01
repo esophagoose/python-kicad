@@ -1,0 +1,229 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:python-kicad:schema:document:v1",
+  "title": "PyKiCad semantic document export v1",
+  "type": "object",
+  "required": ["schema", "schema_version", "document_type", "document"],
+  "properties": {
+    "schema": {"const": "pykicad.document"},
+    "schema_version": {"const": 1},
+    "document_type": {"enum": ["pcb", "footprint", "schematic", "netlist"]},
+    "document": {"type": "object"}
+  },
+  "additionalProperties": false,
+  "allOf": [
+    {
+      "if": {"properties": {"document_type": {"const": "pcb"}}},
+      "then": {"properties": {"document": {"$ref": "#/$defs/pcbDocument"}}}
+    },
+    {
+      "if": {"properties": {"document_type": {"const": "footprint"}}},
+      "then": {"properties": {"document": {"$ref": "#/$defs/footprint"}}}
+    },
+    {
+      "if": {"properties": {"document_type": {"const": "schematic"}}},
+      "then": {"properties": {"document": {"$ref": "#/$defs/schematicDocument"}}}
+    },
+    {
+      "if": {"properties": {"document_type": {"const": "netlist"}}},
+      "then": {"properties": {"document": {"$ref": "#/$defs/netlistDocument"}}}
+    }
+  ],
+  "$defs": {
+    "extensions": {
+      "type": "object",
+      "description": "Best-effort unmodeled KiCad tags; contents are not stable.",
+      "additionalProperties": true
+    },
+    "point": {
+      "type": "object",
+      "required": ["x", "y"],
+      "properties": {
+        "x": {"type": "number"},
+        "y": {"type": "number"}
+      },
+      "additionalProperties": false
+    },
+    "position": {
+      "type": "object",
+      "required": ["x", "y"],
+      "properties": {
+        "x": {"type": "number"},
+        "y": {"type": "number"},
+        "angle": {"type": "number"},
+        "unlocked": {"type": "boolean"}
+      },
+      "additionalProperties": false
+    },
+    "netReference": {
+      "type": "object",
+      "properties": {
+        "code": {"type": "integer"},
+        "name": {"type": "string"}
+      },
+      "minProperties": 1,
+      "additionalProperties": false
+    },
+    "property": {
+      "type": "object",
+      "required": ["name", "value"],
+      "properties": {
+        "name": {"type": "string"},
+        "value": {"type": "string"},
+        "position": {"$ref": "#/$defs/position"},
+        "layer": {"type": "string"},
+        "timestamp": {"type": "string"},
+        "effects": {"type": "object"},
+        "hide": {"type": "boolean"},
+        "extensions": {"$ref": "#/$defs/extensions"}
+      },
+      "additionalProperties": true
+    },
+    "pad": {
+      "type": "object",
+      "required": ["number", "pad_type", "shape", "layers"],
+      "properties": {
+        "number": {"type": "string"},
+        "pad_type": {"type": "string"},
+        "shape": {"type": "string"},
+        "position": {"$ref": "#/$defs/position"},
+        "absolute_position": {"$ref": "#/$defs/position"},
+        "size": {"type": "object"},
+        "drill": {"type": "object"},
+        "layers": {"type": "array", "items": {"type": "string"}},
+        "net": {"$ref": "#/$defs/netReference"},
+        "timestamp": {"type": "string"},
+        "extensions": {"$ref": "#/$defs/extensions"}
+      },
+      "additionalProperties": true
+    },
+    "footprint": {
+      "type": "object",
+      "required": [
+        "name", "properties", "texts", "lines", "rectangles", "arcs",
+        "circles", "polygons", "pads"
+      ],
+      "properties": {
+        "name": {"type": "string"},
+        "reference": {"type": "string"},
+        "value": {"type": "string"},
+        "description": {"type": "string"},
+        "layer": {"type": "string"},
+        "position": {"$ref": "#/$defs/position"},
+        "properties": {"type": "array", "items": {"$ref": "#/$defs/property"}},
+        "texts": {"type": "array", "items": {"type": "object"}},
+        "lines": {"type": "array", "items": {"type": "object"}},
+        "rectangles": {"type": "array", "items": {"type": "object"}},
+        "arcs": {"type": "array", "items": {"type": "object"}},
+        "circles": {"type": "array", "items": {"type": "object"}},
+        "polygons": {"type": "array", "items": {"type": "object"}},
+        "pads": {"type": "array", "items": {"$ref": "#/$defs/pad"}},
+        "timestamp": {"type": "string"},
+        "uuid": {"type": "string"},
+        "extensions": {"$ref": "#/$defs/extensions"}
+      },
+      "additionalProperties": true
+    },
+    "track": {
+      "type": "object",
+      "required": ["track_type"],
+      "properties": {
+        "track_type": {"enum": ["segment", "via", "arc"]},
+        "start": {"$ref": "#/$defs/point"},
+        "mid": {"$ref": "#/$defs/point"},
+        "end": {"$ref": "#/$defs/point"},
+        "position": {"$ref": "#/$defs/position"},
+        "width": {"type": "number"},
+        "layer": {"type": "string"},
+        "layers": {"type": "array", "items": {"type": "string"}},
+        "net": {"$ref": "#/$defs/netReference"},
+        "timestamp": {"type": "string"},
+        "extensions": {"$ref": "#/$defs/extensions"}
+      },
+      "additionalProperties": true
+    },
+    "pcbDocument": {
+      "type": "object",
+      "required": [
+        "version", "generator", "layers", "properties", "nets",
+        "footprints", "graphics", "tracks", "zones", "groups"
+      ],
+      "properties": {
+        "version": {"type": "integer"},
+        "generator": {"type": "string"},
+        "generator_version": {"type": "string"},
+        "general": {"type": "object"},
+        "paper": {},
+        "layers": {"type": "array", "items": {"type": "object"}},
+        "properties": {"type": "array", "items": {"$ref": "#/$defs/property"}},
+        "nets": {"type": "array", "items": {"$ref": "#/$defs/netReference"}},
+        "footprints": {"type": "array", "items": {"$ref": "#/$defs/footprint"}},
+        "graphics": {"type": "array", "items": {"type": "object"}},
+        "tracks": {"type": "array", "items": {"$ref": "#/$defs/track"}},
+        "embedded_fonts": {"type": "boolean"},
+        "zones": {"type": "array", "items": {"type": "object"}},
+        "groups": {"type": "array", "items": {"type": "object"}},
+        "extensions": {"$ref": "#/$defs/extensions"}
+      },
+      "additionalProperties": true
+    },
+    "schematicSymbol": {
+      "type": "object",
+      "required": ["library_id", "position", "properties"],
+      "properties": {
+        "library_id": {"type": "string"},
+        "reference": {"type": "string"},
+        "value": {"type": "string"},
+        "footprint": {"type": "string"},
+        "position": {"$ref": "#/$defs/point"},
+        "unit": {"type": "integer"},
+        "uuid": {"type": "string"},
+        "properties": {"type": "array", "items": {"$ref": "#/$defs/property"}},
+        "extensions": {"$ref": "#/$defs/extensions"}
+      },
+      "additionalProperties": true
+    },
+    "schematicDocument": {
+      "type": "object",
+      "required": [
+        "version", "generator", "paper", "library_symbols", "symbols",
+        "wires", "junctions", "polylines", "texts", "global_labels",
+        "hierarchical_labels", "labels"
+      ],
+      "properties": {
+        "version": {"type": "integer"},
+        "generator": {"type": "string"},
+        "generator_version": {"type": "string"},
+        "uuid": {"type": "string"},
+        "paper": {},
+        "title_block": {"type": "object"},
+        "library_symbols": {"type": "array", "items": {"type": "object"}},
+        "symbols": {"type": "array", "items": {"$ref": "#/$defs/schematicSymbol"}},
+        "wires": {"type": "array", "items": {"type": "object"}},
+        "junctions": {"type": "array", "items": {"type": "object"}},
+        "polylines": {"type": "array", "items": {"type": "object"}},
+        "texts": {"type": "array", "items": {"type": "object"}},
+        "global_labels": {"type": "array", "items": {"type": "object"}},
+        "hierarchical_labels": {"type": "array", "items": {"type": "object"}},
+        "labels": {"type": "array", "items": {"type": "object"}},
+        "sheet_instances": {},
+        "extensions": {"$ref": "#/$defs/extensions"}
+      },
+      "additionalProperties": true
+    },
+    "netlistDocument": {
+      "type": "object",
+      "required": ["design", "components", "library_parts", "libraries", "nets", "version"],
+      "properties": {
+        "design": {"type": "object"},
+        "components": {"type": "array", "items": {"type": "object"}},
+        "library_parts": {"type": "array", "items": {"type": "object"}},
+        "libraries": {"type": "array", "items": {"type": "object"}},
+        "nets": {"type": "array", "items": {"type": "object"}},
+        "version": {"type": "string"},
+        "extensions": {"$ref": "#/$defs/extensions"}
+      },
+      "additionalProperties": true
+    }
+  }
+}

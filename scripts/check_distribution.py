@@ -60,7 +60,14 @@ def check_wheel(path: Path) -> None:
         if unexpected:
             raise ValueError(f"unexpected wheel members: {unexpected}")
 
-        required = {"pykicad/__init__.py", "pykicad/py.typed"}
+        required = {
+            "pykicad/__init__.py",
+            "pykicad/py.typed",
+            "pykicad/skills/pykicad-cli/SKILL.md",
+            "pykicad/skills/pykicad-cli/agents/openai.yaml",
+            "pykicad/skills/pykicad-cli/references/schema.md",
+            "pykicad/skills/pykicad-cli/references/pykicad-document-v1.schema.json",
+        }
         missing = sorted(required.difference(names))
         if missing:
             raise ValueError(f"missing wheel members: {missing}")
@@ -74,6 +81,15 @@ def check_wheel(path: Path) -> None:
         for field in expected_fields:
             if field not in metadata:
                 raise ValueError(f"wheel metadata is missing {field!r}")
+
+        entry_points = [
+            name for name in names if name.endswith(".dist-info/entry_points.txt")
+        ]
+        if len(entry_points) != 1:
+            raise ValueError(f"expected one wheel entry_points.txt, found {len(entry_points)}")
+        entry_point_text = archive.read(entry_points[0]).decode("utf-8")
+        if "pykicad = pykicad.cli:main" not in entry_point_text:
+            raise ValueError("wheel metadata is missing the pykicad console entry point")
 
 
 def check_sdist(path: Path) -> None:

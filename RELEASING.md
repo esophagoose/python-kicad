@@ -57,7 +57,7 @@ Require reviewer approval for the production `pypi` environment.
    python -m pip install \
      --index-url https://test.pypi.org/simple/ \
      --extra-index-url https://pypi.org/simple/ \
-     python-kicad==0.5.0
+     python-kicad==0.6.0
    ```
 
 8. From outside the source checkout, import `pykicad` and parse a representative
@@ -68,8 +68,8 @@ Require reviewer approval for the production `pypi` environment.
 1. Create and push an annotated tag matching the project version:
 
    ```console
-   git tag -a v0.5.0 -m "python-kicad 0.5.0"
-   git push origin v0.5.0
+   git tag -a v0.6.0 -m "python-kicad 0.6.0"
+   git push origin v0.6.0
    ```
 
 2. Create a GitHub Release from that tag and paste the matching changelog
@@ -77,7 +77,7 @@ Require reviewer approval for the production `pypi` environment.
 3. Publishing the release triggers `publish.yml`. The workflow verifies that
    the tag matches `pyproject.toml`, rebuilds and audits the distributions, and
    publishes them to PyPI through the protected `pypi` environment.
-4. Verify the project page and install `python-kicad==0.5.0` into a fresh
+4. Verify the project page and install `python-kicad==0.6.0` into a fresh
    environment from PyPI.
 
 Published filenames and versions are immutable. Corrections require a new

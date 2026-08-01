@@ -19,6 +19,12 @@ All notable changes to `python-kicad` are documented here.
 - Add reusable footprint instantiation and direct `.kicad_mod` placement with
   fresh identifiers, reference customization, side transforms, and pad-net
   mapping.
+- Add the `pykicad json` and `pykicad inspect` commands for versioned,
+  agent-friendly JSON export of PCB, footprint, schematic, and netlist
+  documents.
+- Add public `export_json_data()` and `inspect_document()` helpers.
+- Bundle a reusable `pykicad-cli` agent skill and add `pykicad skill copy` for
+  installing it into a project's skill directory.
 
 ## 0.5.0
 

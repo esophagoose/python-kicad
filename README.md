@@ -33,6 +33,93 @@ An older, unrelated distribution already uses the `pykicad` name on PyPI and
 installs into the same Python import namespace. Do not install `pykicad` and
 `python-kicad` into the same environment.
 
+## JSON command line interface
+
+Inspect any supported KiCad document without loading its S-expression syntax
+into another tool:
+
+```console
+pykicad inspect project.kicad_pcb
+pykicad json project.kicad_pcb
+pykicad json reusable-footprint.kicad_mod
+```
+
+`python -m pykicad` provides the same commands. Both commands accept `-` for
+UTF-8 standard input and `--compact` for single-line output:
+
+```console
+cat project.kicad_sch | pykicad inspect - --compact
+```
+
+Full exports use a versioned envelope:
+
+```json
+{
+  "schema": "pykicad.document",
+  "schema_version": 1,
+  "document_type": "pcb",
+  "document": {}
+}
+```
+
+The semantic document uses plural collection names, omits absent optional
+fields, and preserves unknown KiCad tags in an `extensions` object. PCB
+footprints include resolved `reference` and `value` fields, pads include both
+local `position` and board-level `absolute_position`, and PCB net references
+use consistent `code`/`name` objects. Placed schematic symbols similarly expose
+their resolved reference, value, and footprint.
+
+The same data is available from Python:
+
+```python
+from pykicad import export_json_data, inspect_document, read_from_file
+
+document = read_from_file("project.kicad_pcb")
+payload = export_json_data(document)
+summary = inspect_document(document)
+```
+
+### Bundled agent skill
+
+The installed distribution includes a `pykicad-cli` agent skill with the CLI
+workflow, query patterns, schema documentation, and a machine-readable JSON
+Schema. Copy it into a repository's project skills with:
+
+```console
+pykicad skill copy .agents/skills
+```
+
+The destination parent defaults to `.agents/skills`, so `pykicad skill copy`
+creates `.agents/skills/pykicad-cli`. The command refuses to overwrite an
+existing skill directory.
+
+The complete export is designed to compose with standard JSON tools instead of
+providing a separate query language. For example:
+
+```console
+# Footprint references, values, and positions
+pykicad json board.kicad_pcb | jq '.document.footprints[] | {reference, value, position}'
+
+# Pads belonging to U1
+pykicad json board.kicad_pcb | jq '.document.footprints[] | select(.reference == "U1") | .pads[]'
+
+# Unique connected net names
+pykicad json board.kicad_pcb | jq '[.document.footprints[].pads[].net.name] | map(select(. != null)) | unique'
+
+# Placed schematic symbols
+pykicad json design.kicad_sch | jq '.document.symbols[] | {reference, value, footprint, position}'
+
+# Tracks and copper zones
+pykicad json board.kicad_pcb | jq '{tracks: .document.tracks, zones: .document.zones}'
+```
+
+Schema version 1 guarantees the envelope and modeled semantic field names.
+Additional modeled fields may be added compatibly; removing a field or changing
+its meaning requires a new schema version. Contents of `extensions` are
+best-effort and are not part of that compatibility guarantee. JSON export is
+read-only and does not retain source whitespace, comments, quoting choices, or
+exact numeric spelling.
+
 ## Supported documents
 
 `read_from_file()` and `read_from_string()` return a `KicadDocument` containing

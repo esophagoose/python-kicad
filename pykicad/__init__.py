@@ -8,6 +8,7 @@ from .io import read_from_file, read_from_string, write_to_file, write_to_string
 from .models.netlist import Netlist
 from .models.pcb import Footprint, Pcb
 from .models.schematic import Schematic
+from .exporters import export_json_data, inspect_document
 
 try:
     __version__ = version("python-kicad")
@@ -24,6 +25,8 @@ __all__ = [
     "PcbBuilder",
     "Schematic",
     "__version__",
+    "export_json_data",
+    "inspect_document",
     "read_from_file",
     "read_from_string",
     "text_effects",

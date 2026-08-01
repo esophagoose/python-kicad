@@ -3,7 +3,7 @@ include README.md
 include CHANGELOG.md
 include RELEASING.md
 include pyproject.toml
-recursive-include pykicad *.py py.typed
+recursive-include pykicad *.py *.md *.json *.yaml py.typed
 recursive-include scripts *.py
 recursive-include testdata *
 recursive-include tests *.py *.md

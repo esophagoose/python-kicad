@@ -19,6 +19,8 @@ def test_root_package_exports_document_models_and_parser() -> None:
     assert isinstance(document.model, Pcb)
     assert document.model.version == 20240101
     assert pykicad.PcbBuilder(document.model).model is document.model
+    assert pykicad.export_json_data(document)["document_type"] == "pcb"
+    assert pykicad.inspect_document(document)["document_type"] == "pcb"
     assert pykicad.__version__
 
 

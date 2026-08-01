@@ -1,0 +1,4 @@
+interface:
+  display_name: "PyKiCad CLI"
+  short_description: "Inspect KiCad designs with semantic JSON"
+  default_prompt: "Use $pykicad-cli to inspect this KiCad design and answer my question."
