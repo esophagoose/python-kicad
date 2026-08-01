@@ -66,7 +66,7 @@ jobs:
           (
             cd /tmp
             /tmp/python-kicad-wheel/bin/python -c \
-              "import importlib.metadata, pykicad; assert pykicad.__version__ == importlib.metadata.version('python-kicad'); assert pykicad.read_from_string('(kicad_pcb (version 20240101) (generator pcbnew))').version == 20240101"
+              "import importlib.metadata, pykicad; assert pykicad.__version__ == importlib.metadata.version('python-kicad'); assert pykicad.read_from_string('(kicad_pcb (version 20240101) (generator pcbnew))').model.version == 20240101"
           )
           python -m venv /tmp/python-kicad-sdist
           /tmp/python-kicad-sdist/bin/python -m pip install "$sdist"
