@@ -2,6 +2,24 @@
 
 All notable changes to `python-kicad` are documented here.
 
+## 0.6.0
+
+- Add canonical structured serialization for new and modified PCB models while
+  retaining byte-exact output for unchanged parsed boards.
+- Add `PcbBuilder.create()` with a modern KiCad 10 layer stack.
+- Read and write standalone footprint documents through the public API.
+- Add typed PCB stroke, justification, setup, and modern zone/via support.
+- Add `PcbBuilder` and `FootprintBuilder` authoring helpers for nets, copper
+  layers, graphics, vias, zones, footprints, properties, placement, and side
+  mirroring while keeping `models` limited to data models and validation.
+- Keep source provenance and exact unchanged-file output in `KicadDocument`,
+  with loading in `pykicad.io` and structured serialization in
+  `pykicad.writer`.
+- Share model tags and positional symbol rules between PCB parsing and writing.
+- Add reusable footprint instantiation and direct `.kicad_mod` placement with
+  fresh identifiers, reference customization, side transforms, and pad-net
+  mapping.
+
 ## 0.5.0
 
 - Establish `python-kicad` as the distribution name and `pykicad` as the

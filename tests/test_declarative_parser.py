@@ -3,7 +3,7 @@ from pathlib import Path
 from pykicad.models.netlist import Netlist
 from pykicad.models.pcb import Pcb
 from pykicad.models.schematic import Schematic
-from pykicad.parser.declarative import read_from_file, read_from_string, write_to_file
+from pykicad.io import read_from_file, read_from_string, write_to_file
 
 
 NETLIST_TEXT = """
@@ -113,7 +113,7 @@ SINGLE_LAYER_PAD_PCB_TEXT = """
 
 
 def test_declarative_parser_reads_sample_board_fixture() -> None:
-    pcb = read_from_file("testdata/STM32F4_REV2.kicad_pcb")
+    pcb = read_from_file("testdata/STM32F4_REV2.kicad_pcb").model
 
     assert isinstance(pcb, Pcb)
     assert len(pcb.footprint) == 54
@@ -123,7 +123,7 @@ def test_declarative_parser_reads_sample_board_fixture() -> None:
 
 
 def test_declarative_parser_reads_sample_schematic_fixture() -> None:
-    schematic = read_from_file("testdata/sample.kicad_sch")
+    schematic = read_from_file("testdata/sample.kicad_sch").model
 
     assert isinstance(schematic, Schematic)
     assert len(schematic.symbols) == 2
@@ -132,7 +132,7 @@ def test_declarative_parser_reads_sample_schematic_fixture() -> None:
 
 
 def test_declarative_parser_reads_inline_netlist() -> None:
-    netlist = read_from_string(NETLIST_TEXT)
+    netlist = read_from_string(NETLIST_TEXT).model
 
     assert isinstance(netlist, Netlist)
     assert netlist.components[0].fields["MPN"] == "ABC-123"
@@ -142,7 +142,7 @@ def test_declarative_parser_reads_inline_netlist() -> None:
 
 
 def test_declarative_parser_keeps_unknown_tags() -> None:
-    pcb = read_from_string(UNKNOWN_PCB_TEXT)
+    pcb = read_from_string(UNKNOWN_PCB_TEXT).model
 
     assert isinstance(pcb, Pcb)
     assert getattr(pcb, "mystery_root") == {"flag": "yes"}
@@ -150,7 +150,7 @@ def test_declarative_parser_keeps_unknown_tags() -> None:
 
 
 def test_declarative_parser_wraps_single_value_collection_nodes() -> None:
-    pcb = read_from_string(SINGLE_LAYER_PAD_PCB_TEXT)
+    pcb = read_from_string(SINGLE_LAYER_PAD_PCB_TEXT).model
 
     assert isinstance(pcb, Pcb)
     assert pcb.footprint[0].pads[0].layers == ["F.Paste"]

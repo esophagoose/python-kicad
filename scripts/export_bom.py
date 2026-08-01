@@ -6,7 +6,7 @@ import sys
 
 from pykicad.bom import to_bom_csv, write_bom_csv
 from pykicad.models.pcb import Pcb
-from pykicad.parser.declarative import read_from_file
+from pykicad.io import read_from_file
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -27,7 +27,7 @@ def export_bom(
     *,
     output: str | Path | None = None,
 ) -> str | Path:
-    pcb = read_from_file(str(board))
+    pcb = read_from_file(str(board)).model
     if output is None:
         return to_bom_csv(pcb)
     return write_bom_csv(pcb, output)

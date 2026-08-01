@@ -7,7 +7,7 @@ from pathlib import Path
 from typing import Any, Dict, Iterable, List, Optional, Sequence, Tuple
 
 from pykicad.models.pcb import Pcb
-from pykicad.parser.declarative import read_from_file
+from pykicad.io import read_from_file
 
 
 JLCPCB_PART_NUMBER_FIELDS = (
@@ -280,7 +280,7 @@ def export_jlcpcb(
     output_dir: str | Path | None = None,
 ) -> tuple[Path, Path]:
     board = Path(board_path)
-    pcb = read_from_file(str(board))
+    pcb = read_from_file(str(board)).model
     if not isinstance(pcb, Pcb):
         raise ValueError("Expected a KiCad PCB document.")
 

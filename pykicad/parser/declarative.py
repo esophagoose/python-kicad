@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from pathlib import Path
 from typing import Any, Callable, TypeAlias, get_args, get_origin
 
 from pydantic import BaseModel
@@ -12,7 +11,9 @@ import pykicad.models.schematic as sch_types
 from pykicad.parser.sexp import parse_sexp
 
 
-DocumentModel: TypeAlias = pcb_types.Pcb | sch_types.Schematic | kicad_netlist.Netlist
+DocumentModel: TypeAlias = (
+    pcb_types.Pcb | pcb_types.Footprint | sch_types.Schematic | kicad_netlist.Netlist
+)
 ParserFn: TypeAlias = Callable[[list[Any]], Any]
 
 
@@ -26,7 +27,9 @@ class TagRule:
 
 @dataclass(frozen=True)
 class ModelSpec:
+    tag: str | None = None
     positional_fields: tuple[str, ...] = ()
+    positional_symbol_fields: frozenset[str] = frozenset()
     injected: dict[str, Any] = field(default_factory=dict)
     tag_rules: dict[str, TagRule] = field(default_factory=dict)
 
@@ -53,9 +56,8 @@ def _append_value(data: dict[str, Any], key: str, value: Any) -> None:
         data[key] = value
         return
     existing = data[key]
-    if (
-        isinstance(existing, list)
-        and any(isinstance(item, (dict, list, BaseModel)) for item in existing)
+    if isinstance(existing, list) and any(
+        isinstance(item, (dict, list, BaseModel)) for item in existing
     ):
         existing.append(value)
     else:
@@ -118,12 +120,17 @@ def _parse_node_body(items: list[Any]) -> Any:
 
 
 def _strip_annotated(annotation: Any) -> Any:
-    while get_origin(annotation) is not None and str(get_origin(annotation)) == "<class 'typing.Annotated'>":
+    while (
+        get_origin(annotation) is not None
+        and str(get_origin(annotation)) == "<class 'typing.Annotated'>"
+    ):
         annotation = get_args(annotation)[0]
     return annotation
 
 
-def _field_details(model_type: type[BaseModel], field_name: str) -> tuple[bool, type[BaseModel] | None]:
+def _field_details(
+    model_type: type[BaseModel], field_name: str
+) -> tuple[bool, type[BaseModel] | None]:
     field_info = model_type.model_fields.get(field_name)
     if field_info is None:
         return False, None
@@ -285,78 +292,119 @@ def parse_document_sexp(sexp: list[Any]) -> DocumentModel:
     root = sexp[0]
     if root == "kicad_pcb":
         return _parse_model(pcb_types.Pcb, sexp)
+    if root == "footprint":
+        return _parse_model(pcb_types.Footprint, sexp)
     if root == "kicad_sch":
         return _parse_model(sch_types.Schematic, sexp)
     if root == "export":
         return _parse_model(kicad_netlist.Netlist, sexp)
 
-    supported = ", ".join(sorted(("export", "kicad_pcb", "kicad_sch")))
-    raise ValueError(f"Unsupported KiCad document root {root!r}. Supported roots: {supported}.")
+    supported = ", ".join(sorted(("export", "footprint", "kicad_pcb", "kicad_sch")))
+    raise ValueError(
+        f"Unsupported KiCad document root {root!r}. Supported roots: {supported}."
+    )
 
 
-def read_from_string(content: str) -> DocumentModel:
-    document = parse_document_sexp(parse_sexp(content))
-    if isinstance(document, pcb_types.Pcb):
-        document._remember_kicad_source(content)
-    return document
+def parse_document(content: str) -> DocumentModel:
+    """Parse KiCad source text into its document model."""
 
-
-def read_from_file(file_path: str | Path) -> DocumentModel:
-    return read_from_string(Path(file_path).read_text(encoding="utf-8"))
-
-
-def write_to_string(document: DocumentModel) -> str:
-    if isinstance(document, pcb_types.Pcb):
-        return document.to_kicad_pcb()
-
-    raise ValueError("Writing is currently only supported for KiCad PCB documents.")
-
-
-def write_to_file(document: DocumentModel, file_path: str | Path) -> Path:
-    output_path = Path(file_path)
-    output_path.write_text(write_to_string(document), encoding="utf-8")
-    return output_path
+    return parse_document_sexp(parse_sexp(content))
 
 
 MODEL_SPECS: dict[type[BaseModel], ModelSpec] = {
-    pcb_types.Property: ModelSpec(positional_fields=("name", "value")),
-    pcb_types.FpText: ModelSpec(positional_fields=("name", "value")),
-    pcb_types.Pad: ModelSpec(positional_fields=("number", "pad_type", "shape")),
+    pcb_types.General: ModelSpec(tag="general"),
+    pcb_types.Setup: ModelSpec(tag="setup"),
+    pcb_types.Stackup: ModelSpec(tag="stackup"),
+    pcb_types.StackupLayer: ModelSpec(tag="layer", positional_fields=("name",)),
+    pcb_types.PcbPlotParams: ModelSpec(tag="pcbplotparams"),
+    pcb_types.BoardSideSettings: ModelSpec(tag="board_side_settings"),
+    pcb_types.Layer: ModelSpec(positional_symbol_fields=frozenset({"layer_type"})),
+    pcb_types.Net: ModelSpec(tag="net", positional_fields=("code", "name")),
+    pcb_types.Property: ModelSpec(tag="property", positional_fields=("name", "value")),
+    pcb_types.FpText: ModelSpec(
+        tag="fp_text",
+        positional_fields=("name", "value"),
+        positional_symbol_fields=frozenset({"name"}),
+    ),
+    pcb_types.Pad: ModelSpec(
+        tag="pad",
+        positional_fields=("number", "pad_type", "shape"),
+        positional_symbol_fields=frozenset({"pad_type", "shape"}),
+    ),
     pcb_types.Footprint: ModelSpec(
+        tag="footprint",
         positional_fields=("name",),
         tag_rules={
             "pad": TagRule("pads", many=True),
         },
     ),
     pcb_types.GraphicText: ModelSpec(
+        tag="gr_text",
         positional_fields=("text",),
         injected={"graphic_type": "gr_text"},
     ),
-    pcb_types.GraphicLine: ModelSpec(injected={"graphic_type": "gr_line"}),
-    pcb_types.GraphicRect: ModelSpec(injected={"graphic_type": "gr_rect"}),
-    pcb_types.GraphicCircle: ModelSpec(injected={"graphic_type": "gr_circle"}),
-    pcb_types.GraphicArc: ModelSpec(injected={"graphic_type": "gr_arc"}),
-    pcb_types.GraphicPoly: ModelSpec(injected={"graphic_type": "gr_poly"}),
-    pcb_types.Segment: ModelSpec(injected={"track_type": "segment"}),
+    pcb_types.GraphicLine: ModelSpec(
+        tag="gr_line", injected={"graphic_type": "gr_line"}
+    ),
+    pcb_types.GraphicRect: ModelSpec(
+        tag="gr_rect", injected={"graphic_type": "gr_rect"}
+    ),
+    pcb_types.GraphicCircle: ModelSpec(
+        tag="gr_circle", injected={"graphic_type": "gr_circle"}
+    ),
+    pcb_types.GraphicArc: ModelSpec(tag="gr_arc", injected={"graphic_type": "gr_arc"}),
+    pcb_types.GraphicPoly: ModelSpec(
+        tag="gr_poly", injected={"graphic_type": "gr_poly"}
+    ),
+    pcb_types.Segment: ModelSpec(tag="segment", injected={"track_type": "segment"}),
     pcb_types.TrackVia: ModelSpec(
+        tag="via",
         positional_fields=("via_type",),
+        positional_symbol_fields=frozenset({"via_type"}),
         injected={"track_type": "via"},
     ),
-    pcb_types.Arc: ModelSpec(injected={"track_type": "arc"}),
-    pcb_types.Group: ModelSpec(positional_fields=("name",)),
+    pcb_types.Arc: ModelSpec(tag="arc", injected={"track_type": "arc"}),
+    pcb_types.Group: ModelSpec(tag="group", positional_fields=("name",)),
+    pcb_types.Hatch: ModelSpec(
+        tag="hatch",
+        positional_fields=("style", "pitch"),
+        positional_symbol_fields=frozenset({"style"}),
+    ),
+    pcb_types.PadDrill: ModelSpec(tag="drill"),
+    pcb_types.Font: ModelSpec(tag="font"),
+    pcb_types.Effects: ModelSpec(tag="effects"),
+    pcb_types.Justify: ModelSpec(tag="justify"),
+    pcb_types.Stroke: ModelSpec(tag="stroke"),
+    pcb_types.LinePrimitive: ModelSpec(tag="fp_line"),
+    pcb_types.RectPrimitive: ModelSpec(tag="fp_rect"),
+    pcb_types.CirclePrimitive: ModelSpec(tag="fp_circle"),
+    pcb_types.ArcPrimitive: ModelSpec(tag="fp_arc"),
+    pcb_types.PolyPrimitive: ModelSpec(tag="fp_poly"),
+    pcb_types.ConnectPads: ModelSpec(tag="connect_pads"),
+    pcb_types.ZoneFill: ModelSpec(tag="fill"),
     pcb_types.Zone: ModelSpec(
+        tag="zone",
         tag_rules={
-            "polygon": TagRule("polygon", parser=lambda node: _parse_node_body(node[1:])),
+            "polygon": TagRule(
+                "polygon", parser=lambda node: _parse_node_body(node[1:])
+            ),
         },
     ),
     pcb_types.Pcb: ModelSpec(
+        tag="kicad_pcb",
         tag_rules={
             "general": TagRule("general", model=pcb_types.General),
-            "layers": TagRule("layers", parser=lambda node: _parse_node_body(node[1:])),
+            "layers": TagRule(
+                "layers",
+                parser=lambda node: _parse_node_body(node[1:]) if len(node) > 1 else [],
+            ),
+            "setup": TagRule("setup", model=pcb_types.Setup),
             "gr_text": TagRule("graphic_item", many=True, model=pcb_types.GraphicText),
             "gr_line": TagRule("graphic_item", many=True, model=pcb_types.GraphicLine),
             "gr_rect": TagRule("graphic_item", many=True, model=pcb_types.GraphicRect),
-            "gr_circle": TagRule("graphic_item", many=True, model=pcb_types.GraphicCircle),
+            "gr_circle": TagRule(
+                "graphic_item", many=True, model=pcb_types.GraphicCircle
+            ),
             "gr_arc": TagRule("graphic_item", many=True, model=pcb_types.GraphicArc),
             "gr_poly": TagRule("graphic_item", many=True, model=pcb_types.GraphicPoly),
             "segment": TagRule("track", many=True, model=pcb_types.Segment),
@@ -446,11 +494,15 @@ MODEL_SPECS: dict[type[BaseModel], ModelSpec] = {
         tag_rules={
             "components": TagRule(
                 "components",
-                parser=lambda node: _parse_section(node, "comp", kicad_netlist.Component),
+                parser=lambda node: _parse_section(
+                    node, "comp", kicad_netlist.Component
+                ),
             ),
             "libparts": TagRule(
                 "libparts",
-                parser=lambda node: _parse_section(node, "libpart", kicad_netlist.LibPart),
+                parser=lambda node: _parse_section(
+                    node, "libpart", kicad_netlist.LibPart
+                ),
             ),
             "libraries": TagRule("libraries", parser=_parse_libraries_section),
             "nets": TagRule(

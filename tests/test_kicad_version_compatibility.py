@@ -5,12 +5,12 @@ from pydantic import ValidationError
 
 from pykicad.models.pcb import Pcb
 from pykicad.models.schematic import FillType, PinType, Schematic
-from pykicad.parser.declarative import read_from_string
+from pykicad.parser.declarative import parse_document
 
 
 @pytest.mark.parametrize("pin_type", [member.value for member in PinType])
 def test_released_pin_types_parse_without_generator_version(pin_type: str) -> None:
-    document = read_from_string(
+    document = parse_document(
         f"""
         (kicad_sch
           (version 20211123)
@@ -39,7 +39,7 @@ def test_released_pin_types_parse_without_generator_version(pin_type: str) -> No
 
 
 def test_kicad_10_colored_fill_parses() -> None:
-    document = read_from_string(
+    document = parse_document(
         """
         (kicad_sch
           (version 20260306)
@@ -69,7 +69,7 @@ def test_kicad_10_colored_fill_parses() -> None:
 
 
 def test_empty_schematic_may_omit_uuid() -> None:
-    document = read_from_string(
+    document = parse_document(
         """
         (kicad_sch
           (version 20211123)
@@ -85,7 +85,7 @@ def test_empty_schematic_may_omit_uuid() -> None:
 
 
 def test_board_variants_preserve_timestamp_and_flags() -> None:
-    document = read_from_string(
+    document = parse_document(
         """
         (kicad_pcb
           (version 20241229)
@@ -127,7 +127,7 @@ def test_board_variants_preserve_timestamp_and_flags() -> None:
 
 
 def test_kicad_6_combined_generator_and_multilayer_segment_parse() -> None:
-    document = read_from_string(
+    document = parse_document(
         """
         (kicad_pcb
           (version 20211014)
@@ -150,7 +150,7 @@ def test_kicad_6_combined_generator_and_multilayer_segment_parse() -> None:
 
 
 def test_single_polyline_point_remains_a_point_list() -> None:
-    document = read_from_string(
+    document = parse_document(
         """
         (kicad_sch
           (version 20230121)
@@ -176,7 +176,7 @@ def test_single_polyline_point_remains_a_point_list() -> None:
 
 @pytest.mark.parametrize("identifier_tag", ["id", "uuid"])
 def test_group_accepts_each_released_identifier(identifier_tag: str) -> None:
-    document = read_from_string(
+    document = parse_document(
         f"""
         (kicad_pcb
           (version 20241229)
@@ -193,7 +193,7 @@ def test_group_accepts_each_released_identifier(identifier_tag: str) -> None:
 
 def test_unknown_pin_type_remains_invalid() -> None:
     with pytest.raises(ValidationError, match="future_type"):
-        read_from_string(
+        parse_document(
             """
             (kicad_sch
               (version 20260306)
@@ -219,7 +219,7 @@ def test_unknown_pin_type_remains_invalid() -> None:
 
 def test_malformed_position_raises_validation_error_not_index_error() -> None:
     with pytest.raises(ValidationError):
-        read_from_string(
+        parse_document(
             """
             (kicad_pcb
               (version 20241229)

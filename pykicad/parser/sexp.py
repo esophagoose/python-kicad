@@ -15,6 +15,9 @@ class IntAtom(int):
         value.raw = raw
         return value
 
+    def __getnewargs__(self) -> tuple[str]:
+        return (self.raw,)
+
 
 class FloatAtom(float):
     """A floating-point atom that retains its exact source spelling."""
@@ -25,6 +28,9 @@ class FloatAtom(float):
         value = super().__new__(cls, float(raw))
         value.raw = raw
         return value
+
+    def __getnewargs__(self) -> tuple[str]:
+        return (self.raw,)
 
 
 class SexpSymbol(str):

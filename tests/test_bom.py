@@ -11,7 +11,7 @@ from pykicad.bom import (
     write_bom_csv,
 )
 from pykicad.models.pcb import Pcb
-from pykicad.parser.declarative import read_from_file
+from pykicad.io import read_from_file
 
 
 class TestBomHelpers:
@@ -210,7 +210,7 @@ class TestBomHelpers:
             )
         )
 
-        pcb = read_from_file(str(board))
+        pcb = read_from_file(str(board)).model
         assert isinstance(pcb, Pcb)
 
         assert pcb.footprint[0].description == "IGNORED-DESCRIPTION"

@@ -1,14 +1,12 @@
 from __future__ import annotations
 
 import enum
-from pathlib import Path
 from typing import Annotated, Any, Dict, List, Literal, Optional, Union
 
 from pydantic import (
     BaseModel,
     ConfigDict,
     Field,
-    PrivateAttr,
     field_validator,
     model_validator,
 )
@@ -51,14 +49,18 @@ def _extract_points(data: Any) -> List[Point]:
             xy_items = data["xy"]
             if not isinstance(xy_items, list):
                 xy_items = [xy_items]
-            elif xy_items and all(not isinstance(item, (dict, list, BaseModel)) for item in xy_items):
+            elif xy_items and all(
+                not isinstance(item, (dict, list, BaseModel)) for item in xy_items
+            ):
                 xy_items = [xy_items]
             return [Point.model_validate(item) for item in xy_items]
         if "xys" in data:
             xy_items = data["xys"]
             if not isinstance(xy_items, list):
                 xy_items = [xy_items]
-            elif xy_items and all(not isinstance(item, (dict, list, BaseModel)) for item in xy_items):
+            elif xy_items and all(
+                not isinstance(item, (dict, list, BaseModel)) for item in xy_items
+            ):
                 xy_items = [xy_items]
             return [Point.model_validate(item) for item in xy_items]
     if isinstance(data, list):
@@ -87,18 +89,21 @@ class Position(BaseListModel):
     x: float
     y: float
     angle: float = 0.0
+    unlocked: bool = False
 
     @model_validator(mode="before")
     @classmethod
     def convert(cls, data: Any) -> Any:
         if isinstance(data, list):
-            data = [item for item in data if isinstance(item, (int, float))]
-            if len(data) < 2:
-                return data
+            unlocked = "unlocked" in data
+            numeric = [item for item in data if isinstance(item, (int, float))]
+            if len(numeric) < 2:
+                return numeric
             return {
-                "x": data[0],
-                "y": data[1],
-                "angle": data[2] if len(data) > 2 else 0.0,
+                "x": numeric[0],
+                "y": numeric[1],
+                "angle": numeric[2] if len(numeric) > 2 else 0.0,
+                "unlocked": unlocked,
             }
         return data
 
@@ -113,6 +118,34 @@ class FontSize(BaseListModel):
     height: float
 
 
+class Justify(PcbModel):
+    horizontal: Optional[str] = None
+    vertical: Optional[str] = None
+    mirror: bool = False
+
+    @model_validator(mode="before")
+    @classmethod
+    def convert(cls, data: Any) -> Any:
+        if isinstance(data, str):
+            data = [data]
+        if isinstance(data, list):
+            values = [str(value) for value in data]
+            horizontal = next(
+                (value for value in values if value in {"left", "right", "center"}),
+                None,
+            )
+            vertical = next(
+                (value for value in values if value in {"top", "bottom", "middle"}),
+                None,
+            )
+            return {
+                "horizontal": horizontal,
+                "vertical": vertical,
+                "mirror": "mirror" in values,
+            }
+        return data
+
+
 class Font(PcbModel):
     size: Optional[FontSize] = None
     thickness: Optional[float] = None
@@ -120,7 +153,13 @@ class Font(PcbModel):
 
 class Effects(PcbModel):
     font: Optional[Font] = None
+    justify: Optional[Justify] = None
     hide: Optional[bool] = None
+
+
+class Stroke(PcbModel):
+    width: float
+    type: str = "default"
 
 
 class General(PcbModel):
@@ -170,19 +209,35 @@ class StackupLayer(PcbModel):
             if len(required) > 1:
                 data.setdefault("number", required[1])
             if "thickness" in data and isinstance(data["thickness"], list):
-                values = [value for value in _flatten_all_scalars(data["thickness"]) if isinstance(value, (int, float))]
+                values = [
+                    value
+                    for value in _flatten_all_scalars(data["thickness"])
+                    if isinstance(value, (int, float))
+                ]
                 if values:
                     data["thickness"] = sum(values)
             if "materials" in data and "material" not in data:
-                materials = [str(value) for value in _flatten_all_scalars(data["materials"]) if value is not None]
+                materials = [
+                    str(value)
+                    for value in _flatten_all_scalars(data["materials"])
+                    if value is not None
+                ]
                 if materials:
                     data["material"] = materials[0]
             if "epsilon_rs" in data and "epsilon_r" not in data:
-                values = [value for value in _flatten_all_scalars(data["epsilon_rs"]) if isinstance(value, (int, float))]
+                values = [
+                    value
+                    for value in _flatten_all_scalars(data["epsilon_rs"])
+                    if isinstance(value, (int, float))
+                ]
                 if values:
                     data["epsilon_r"] = values[0]
             if "loss_tangents" in data and "loss_tangent" not in data:
-                values = [value for value in _flatten_all_scalars(data["loss_tangents"]) if isinstance(value, (int, float))]
+                values = [
+                    value
+                    for value in _flatten_all_scalars(data["loss_tangents"])
+                    if isinstance(value, (int, float))
+                ]
                 if values:
                     data["loss_tangent"] = values[0]
             return data
@@ -409,6 +464,7 @@ class PrimitiveBase(PcbModel):
     locked: Optional[bool] = None
     layer: Optional[str] = None
     width: Optional[float] = None
+    stroke: Optional[Stroke] = None
     tstamp: Optional[str] = None
 
 
@@ -446,6 +502,9 @@ class PolyPrimitive(PrimitiveBase):
             data = dict(data)
             if "pts" in data or "xy" in data or "xys" in data:
                 data["points"] = _extract_points(data)
+                data.pop("pts", None)
+                data.pop("xy", None)
+                data.pop("xys", None)
             return data
         return data
 
@@ -494,7 +553,6 @@ class Footprint(PcbModel):
             return value
         return getattr(value, "raw", str(value))
 
-
 class GraphicText(PcbModel):
     graphic_type: Literal["gr_text"] = Field(default="gr_text", alias="_graphic_type")
     text: str
@@ -512,7 +570,9 @@ class GraphicText(PcbModel):
             unknown_items = [
                 (key, value)
                 for key, value in data.items()
-                if key not in cls.model_fields and key != "_graphic_type" and isinstance(value, dict)
+                if key not in cls.model_fields
+                and key != "_graphic_type"
+                and isinstance(value, dict)
             ]
             if len(unknown_items) == 1 and "text" not in data:
                 key, value = unknown_items[0]
@@ -540,7 +600,9 @@ class GraphicRect(RectPrimitive):
 
 
 class GraphicCircle(CirclePrimitive):
-    graphic_type: Literal["gr_circle"] = Field(default="gr_circle", alias="_graphic_type")
+    graphic_type: Literal["gr_circle"] = Field(
+        default="gr_circle", alias="_graphic_type"
+    )
 
 
 class GraphicArc(ArcPrimitive):
@@ -552,7 +614,9 @@ class GraphicPoly(PolyPrimitive):
 
 
 GraphicItem = Annotated[
-    Union[GraphicText, GraphicRect, GraphicLine, GraphicCircle, GraphicArc, GraphicPoly],
+    Union[
+        GraphicText, GraphicRect, GraphicLine, GraphicCircle, GraphicArc, GraphicPoly
+    ],
     Field(discriminator="graphic_type"),
 ]
 
@@ -677,6 +741,8 @@ class ZoneFill(PcbModel):
     @model_validator(mode="before")
     @classmethod
     def convert(cls, data: Any) -> Any:
+        if isinstance(data, (bool, str)):
+            return {"yes": data}
         if isinstance(data, dict):
             data = dict(data)
             if "_required" in data and "yes" not in data:
@@ -745,24 +811,21 @@ class Group(PcbModel):
 
 
 class Pcb(PcbModel):
-    _kicad_source: Optional[str] = PrivateAttr(default=None)
-    _kicad_snapshot: Optional[Dict[str, Any]] = PrivateAttr(default=None)
-
     version: int
     generator: str
     generator_version: Optional[str] = None
     general: Optional[General] = None
     paper: Optional[PageValue] = None
     layers: List[Layer] = Field(default_factory=list)
-    # setup: Optional[Setup] = None
+    setup: Optional[Setup] = None
     property: List[Property] = Field(default_factory=list)
     net: List[Net] = Field(default_factory=list)
     footprint: List[Footprint] = Field(default_factory=list)
     graphic_item: List[GraphicItem] = Field(default_factory=list)
     track: List[TrackItem] = Field(default_factory=list)
-    embedded_fonts: Optional[bool] = None
     zone: List[Zone] = Field(default_factory=list)
     group: List[Group] = Field(default_factory=list)
+    embedded_fonts: Optional[bool] = None
 
     @model_validator(mode="before")
     @classmethod
@@ -783,35 +846,3 @@ class Pcb(PcbModel):
         if value is None or isinstance(value, str):
             return value
         return getattr(value, "raw", str(value))
-
-    def _snapshot_state(self) -> Dict[str, Any]:
-        return self.model_dump(mode="python", by_alias=True)
-
-    def _remember_kicad_source(self, content: str) -> None:
-        self._kicad_source = content
-        self._kicad_snapshot = self._snapshot_state()
-
-    def to_kicad_pcb(self) -> str:
-        if self._kicad_source is None or self._kicad_snapshot is None:
-            raise ValueError(
-                "Exact PCB writing is only available for boards loaded via read_from_file() "
-                "or read_from_string()."
-            )
-
-        if self._snapshot_state() != self._kicad_snapshot:
-            raise ValueError(
-                "This PCB model has changed since it was parsed, and structured PCB "
-                "serialization is not implemented yet."
-            )
-
-        return self._kicad_source
-
-    def write_kicad_pcb(
-        self,
-        path: str | Path,
-        *,
-        encoding: str = "utf-8",
-    ) -> Path:
-        output_path = Path(path)
-        output_path.write_text(self.to_kicad_pcb(), encoding=encoding)
-        return output_path

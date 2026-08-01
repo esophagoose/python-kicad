@@ -8,7 +8,7 @@ from pathlib import Path
 from typing import Any
 
 from pykicad.models.pcb import Footprint, Pad, Pcb
-from pykicad.parser.declarative import read_from_file
+from pykicad.io import read_from_file
 
 
 PAD_TYPE_CHOICES = ("smd", "thru_hole", "connect", "np_thru_hole")
@@ -284,7 +284,7 @@ def build_parser() -> argparse.ArgumentParser:
 
 def main(argv: list[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
-    board = read_from_file(args.board)
+    board = read_from_file(args.board).model
     if not isinstance(board, Pcb):
         raise ValueError("Expected a KiCad PCB document.")
     if args.kind == "footprints":

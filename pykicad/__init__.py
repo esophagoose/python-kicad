@@ -2,15 +2,12 @@
 
 from importlib.metadata import PackageNotFoundError, version
 
+from .builders import BoardSide, FootprintBuilder, PcbBuilder, text_effects
+from .document import KicadDocument
+from .io import read_from_file, read_from_string, write_to_file, write_to_string
 from .models.netlist import Netlist
-from .models.pcb import Pcb
+from .models.pcb import Footprint, Pcb
 from .models.schematic import Schematic
-from .parser.declarative import (
-    read_from_file,
-    read_from_string,
-    write_to_file,
-    write_to_string,
-)
 
 try:
     __version__ = version("python-kicad")
@@ -19,11 +16,17 @@ except PackageNotFoundError:
 
 __all__ = [
     "Netlist",
+    "BoardSide",
+    "Footprint",
+    "FootprintBuilder",
+    "KicadDocument",
     "Pcb",
+    "PcbBuilder",
     "Schematic",
     "__version__",
     "read_from_file",
     "read_from_string",
+    "text_effects",
     "write_to_file",
     "write_to_string",
 ]

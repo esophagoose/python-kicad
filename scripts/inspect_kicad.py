@@ -9,7 +9,7 @@ from pykicad import Netlist, Pcb, Schematic, read_from_file
 
 
 def summarize(path: str | Path) -> dict[str, Any]:
-    document = read_from_file(path)
+    document = read_from_file(path).model
     summary: dict[str, Any] = {
         "document_type": type(document).__name__,
         "version": document.version,

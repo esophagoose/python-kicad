@@ -3,7 +3,7 @@ from pathlib import Path
 
 from pykicad.models.pcb import Pcb
 from pykicad.models.schematic import Schematic
-from pykicad.parser.declarative import read_from_file, read_from_string
+from pykicad.io import read_from_file, read_from_string
 from tests._pcb_examples import STM32F4_REV2_PCB_PATH
 
 
@@ -27,7 +27,7 @@ class TestIntegration:
 
     def test_parse_sample_schematic_integration(self):
         """Test parsing the complete sample schematic file"""
-        schematic = read_from_file("testdata/sample.kicad_sch")
+        schematic = read_from_file("testdata/sample.kicad_sch").model
 
         # Verify it's a valid Schematic object
         assert isinstance(schematic, Schematic)
@@ -80,7 +80,7 @@ class TestIntegration:
 
     def test_parse_stm32f4_board_integration(self):
         """Test parsing the shared STM32F4 KiCad board end-to-end"""
-        pcb = read_from_file(str(STM32F4_REV2_PCB_PATH))
+        pcb = read_from_file(str(STM32F4_REV2_PCB_PATH)).model
 
         assert isinstance(pcb, Pcb)
         assert pcb.version == 20260206
@@ -105,7 +105,7 @@ class TestIntegration:
 
     def test_parse_stm32f4_power_plane_zones(self):
         """The STM32F4 example keeps named power plane layers on its zones"""
-        pcb = read_from_file(str(STM32F4_REV2_PCB_PATH))
+        pcb = read_from_file(str(STM32F4_REV2_PCB_PATH)).model
         assert isinstance(pcb, Pcb)
 
         assert [zone.layers for zone in pcb.zone] == [["In1.Cu"], ["In2.Cu"]]
@@ -117,7 +117,7 @@ class TestIntegration:
 
         for path, version in self._accepted_example_boards():
             try:
-                pcb = read_from_file(str(path))
+                pcb = read_from_file(str(path)).model
                 assert isinstance(pcb, Pcb)
             except Exception as exc:
                 failures.append(f"{path} ({version}): {type(exc).__name__}: {exc}")
