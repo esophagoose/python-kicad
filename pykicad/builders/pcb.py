@@ -20,6 +20,7 @@ from pykicad.models.pcb import (
     Footprint,
     FpText,
     General,
+    GraphicArc,
     GraphicLine,
     GraphicRect,
     GraphicText,
@@ -671,6 +672,26 @@ class PcbBuilder:
         )
         self.model.graphic_item.append(line)
         return line
+
+    def add_graphic_arc(
+        self,
+        start: Point,
+        mid: Point,
+        end: Point,
+        *,
+        layer: str,
+        width: float = 0.1,
+    ) -> GraphicArc:
+        arc = GraphicArc(
+            start=start,
+            mid=mid,
+            end=end,
+            stroke=Stroke(width=width),
+            layer=layer,
+            uuid=new_uuid(),
+        )
+        self.model.graphic_item.append(arc)
+        return arc
 
     def add_graphic_rect(
         self,

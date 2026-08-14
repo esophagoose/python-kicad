@@ -2,6 +2,12 @@
 
 All notable changes to `python-kicad` are documented here.
 
+## Unreleased
+
+## 0.6.1
+
+- Add `PcbBuilder.add_graphic_arc()` for authored three-point board graphics.
+
 ## 0.6.0
 
 - Add canonical structured serialization for new and modified PCB models while

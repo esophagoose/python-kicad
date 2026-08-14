@@ -23,6 +23,7 @@ from pykicad import (
 from pykicad.models.base import Point
 from pykicad.models.pcb import (
     FpText,
+    GraphicArc,
     GraphicLine,
     Justify,
     LinePrimitive,
@@ -303,6 +304,13 @@ def test_board_authoring_owns_net_versions_layers_and_common_items() -> None:
     assert len(board.net) == 1
     assert builder.copper_layer(3).name == "In2.Cu"
 
+    arc = builder.add_graphic_arc(
+        Point(x=0, y=1),
+        Point(x=0.3, y=0.3),
+        Point(x=1, y=0),
+        layer="Edge.Cuts",
+        width=0.05,
+    )
     builder.add_graphic_rect(Point(x=0, y=0), Point(x=10, y=10), layer="Edge.Cuts")
     builder.add_graphic_text("Assembly", Position(x=1, y=1), layer="F.Fab")
     builder.add_via(Position(x=2, y=2), size=0.6, drill=0.3, net=first)
@@ -319,6 +327,14 @@ def test_board_authoring_owns_net_versions_layers_and_common_items() -> None:
 
     reparsed = read_from_string(write_to_string(board)).model
     assert isinstance(reparsed, Pcb)
+    assert arc is board.graphic_item[0]
+    assert arc.stroke == Stroke(width=0.05)
+    assert arc.uuid is not None
+    assert isinstance(reparsed.graphic_item[0], GraphicArc)
+    assert reparsed.graphic_item[0].start == Point(x=0, y=1)
+    assert reparsed.graphic_item[0].mid == Point(x=0.3, y=0.3)
+    assert reparsed.graphic_item[0].end == Point(x=1, y=0)
+    assert reparsed.graphic_item[0].layer == "Edge.Cuts"
     assert reparsed.net[0].name == "GND"
     assert reparsed.track[0].net == 1
     assert reparsed.zone[0].net == 1
