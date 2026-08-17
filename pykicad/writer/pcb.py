@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import enum
+import math
 from typing import Any
 
 from pydantic import BaseModel
@@ -10,7 +11,9 @@ from pydantic import BaseModel
 import pykicad.models.pcb as pcb_types
 from pykicad.models.base import BaseListModel, Point
 from pykicad.parser.declarative import MODEL_SPECS, ModelSpec
-from pykicad.parser.sexp import SexpSymbol, dump_sexp
+from pykicad.parser.sexp import SexpSymbol
+from pykicad.writer.formatter import format_kicad_sexp
+from pykicad.writer.source import rewrite_source
 
 _SYMBOL_FIELD_NAMES = {
     "attr",
@@ -445,8 +448,60 @@ def _serialize_model(model: BaseModel, *, tag: str | None = None) -> list[Any]:
     return node
 
 
-def serialize_document(document: pcb_types.Pcb | pcb_types.Footprint) -> str:
-    """Serialize a constructed or modified PCB document to canonical KiCad text."""
+def serialize_document(
+    document: pcb_types.Pcb | pcb_types.Footprint,
+    *,
+    source: str | None = None,
+    original: pcb_types.Pcb | pcb_types.Footprint | None = None,
+) -> str:
+    """Serialize a PCB, preserving unchanged source nodes when possible."""
     if not isinstance(document, (pcb_types.Pcb, pcb_types.Footprint)):
         raise TypeError("serialize_document expects a Pcb or Footprint model")
-    return dump_sexp(_serialize_model(document)) + "\n"
+    serialized = _serialize_model(document)
+    if source is None and original is None:
+        return format_kicad_sexp(serialized) + "\n"
+    if source is None or original is None or type(original) is not type(document):
+        raise ValueError(
+            "source and a matching original model must be provided together"
+        )
+    rewritten = rewrite_source(source, _serialize_model(original), serialized)
+
+    # A source-preserving rewrite must never silently omit a model change. Keep
+    # canonical serialization available for explicitly supplied bare models,
+    # but fail safely for a parsed document if a future syntax shape cannot be
+    # patched yet.
+    from pykicad.parser.declarative import parse_document
+
+    reparsed = parse_document(rewritten)
+    if type(reparsed) is not type(document) or not _equivalent_at_kicad_precision(
+        reparsed.model_dump(mode="python", by_alias=True),
+        document.model_dump(mode="python", by_alias=True),
+    ):
+        raise ValueError(
+            "Could not preserve the original source while applying every model change. "
+            "Pass document.model to write_to_string() to request a canonical rewrite."
+        )
+    return rewritten
+
+
+def _equivalent_at_kicad_precision(actual: Any, expected: Any) -> bool:
+    """Compare models while allowing only KiCad's numeric output precision."""
+
+    if isinstance(actual, dict) and isinstance(expected, dict):
+        return actual.keys() == expected.keys() and all(
+            _equivalent_at_kicad_precision(actual[key], expected[key]) for key in actual
+        )
+    if isinstance(actual, (list, tuple)) and isinstance(expected, (list, tuple)):
+        return len(actual) == len(expected) and all(
+            _equivalent_at_kicad_precision(actual_value, expected_value)
+            for actual_value, expected_value in zip(actual, expected)
+        )
+    if (
+        isinstance(actual, (int, float))
+        and not isinstance(actual, bool)
+        and isinstance(expected, (int, float))
+        and not isinstance(expected, bool)
+        and (isinstance(actual, float) or isinstance(expected, float))
+    ):
+        return math.isclose(actual, expected, rel_tol=5e-10, abs_tol=5e-17)
+    return actual == expected

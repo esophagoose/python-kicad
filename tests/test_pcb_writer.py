@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import difflib
 from pathlib import Path
 import shutil
 import subprocess
@@ -61,6 +62,10 @@ def test_new_kicad_10_board_serializes_and_reparses() -> None:
     content = write_to_string(board)
     reparsed = read_from_string(content).model
 
+    assert "\n\t(general" in content
+    assert "\n  (general" not in content
+    assert "\t\t(start 0 0)" in content
+    assert "0.0" not in content
     assert isinstance(reparsed, Pcb)
     assert reparsed.version == 20260206
     assert [layer.name for layer in reparsed.layers[:4]] == [
@@ -118,7 +123,9 @@ def test_standalone_footprint_serializes_and_reparses() -> None:
 
 
 def test_modified_fixture_uses_structured_writer(tmp_path: Path) -> None:
-    document = read_from_file("testdata/STM32F4_REV2.kicad_pcb")
+    source_path = Path("testdata/STM32F4_REV2.kicad_pcb")
+    source = source_path.read_text(encoding="utf-8")
+    document = read_from_file(source_path)
     board = document.model
     assert isinstance(board, Pcb)
     original_graphics = len(board.graphic_item)
@@ -132,6 +139,7 @@ def test_modified_fixture_uses_structured_writer(tmp_path: Path) -> None:
     )
 
     output = write_to_file(document, tmp_path / "modified.kicad_pcb")
+    output_text = output.read_text(encoding="utf-8")
     reparsed = read_from_file(output).model
 
     assert isinstance(reparsed, Pcb)
@@ -140,14 +148,134 @@ def test_modified_fixture_uses_structured_writer(tmp_path: Path) -> None:
     assert len(reparsed.track) == len(board.track)
     assert len(reparsed.zone) == len(board.zone)
 
+    changes = [
+        opcode
+        for opcode in difflib.SequenceMatcher(
+            None,
+            source.splitlines(),
+            output_text.splitlines(),
+            autojunk=False,
+        ).get_opcodes()
+        if opcode[0] != "equal"
+    ]
+    assert len(changes) == 1
+    operation, source_start, source_end, output_start, output_end = changes[0]
+    assert operation == "insert"
+    assert source_start == source_end
+    assert output_end - output_start == 9
+    inserted = output_text.splitlines()[output_start:output_end]
+    assert inserted == [
+        "\t(gr_line",
+        "\t\t(start 0 0)",
+        "\t\t(end 1 1)",
+        "\t\t(stroke",
+        "\t\t\t(width 0.1)",
+        "\t\t\t(type default)",
+        "\t\t)",
+        '\t\t(layer "Dwgs.User")',
+        "\t)",
+    ]
+
+
+def test_modified_nested_value_changes_only_its_source_atom() -> None:
+    source = Path("testdata/STM32F4_REV2.kicad_pcb").read_text(encoding="utf-8")
+    document = read_from_string(source)
+    board = document.model
+    assert isinstance(board, Pcb)
+
+    board.footprint[0].property[0].value = "C99"
+    output = write_to_string(document)
+
+    changed_lines = [
+        opcode
+        for opcode in difflib.SequenceMatcher(
+            None,
+            source.splitlines(),
+            output.splitlines(),
+            autojunk=False,
+        ).get_opcodes()
+        if opcode[0] != "equal"
+    ]
+    assert changed_lines == [("replace", 93, 94, 93, 94)]
+    assert '\t\t(property "Reference" "C99"' in output
+    assert read_from_string(output).model.model_dump(
+        mode="python", by_alias=True
+    ) == board.model_dump(mode="python", by_alias=True)
+
+
+def test_modified_float_uses_kicad_precision_without_reformatting_document() -> None:
+    source = """(kicad_pcb
+\t(version 20240101)
+\t(generator pcbnew)
+\t(general
+\t\t(thickness 1.6)
+\t)
+)
+"""
+    document = read_from_string(source)
+    board = document.model
+    assert isinstance(board, Pcb)
+    assert board.general is not None
+    board.general.thickness = 1.23456789012
+
+    output = write_to_string(document)
+
+    assert output == source.replace("1.6", "1.23456789")
+    reparsed = read_from_string(output).model
+    assert isinstance(reparsed, Pcb)
+    assert reparsed.general is not None
+    assert reparsed.general.thickness == 1.23456789
+
+
+def test_unchanged_high_precision_float_remains_byte_exact() -> None:
+    source = """(kicad_pcb
+\t(version 20240101)
+\t(generator pcbnew)
+\t(general
+\t\t(thickness 1.23456789012)
+\t)
+)
+"""
+
+    assert write_to_string(read_from_string(source)) == source
+
+
+def test_modified_board_preserves_crlf_outside_changed_atom() -> None:
+    source = "(kicad_pcb\r\n  (version 20240101)\r\n  (generator pcbnew)\r\n)\r\n"
+    document = read_from_string(source)
+    board = document.model
+    assert isinstance(board, Pcb)
+    board.version = 20240102
+
+    assert write_to_string(document) == source.replace("20240101", "20240102")
+
+
+def test_inserted_content_matches_space_indented_source() -> None:
+    source = """(kicad_pcb
+  (version 20240101)
+  (generator pcbnew)
+)
+"""
+    document = read_from_string(source)
+    board = document.model
+    assert isinstance(board, Pcb)
+    board.graphic_item.append(
+        GraphicLine(
+            start=Point(x=0, y=0),
+            end=Point(x=1, y=1),
+            stroke=Stroke(width=0.1, type="default"),
+            layer="Dwgs.User",
+        )
+    )
+
+    output = write_to_string(document)
+
+    assert "\n  (gr_line\n    (start 0 0)" in output
+    assert "\n\t(gr_line" not in output
+
 
 def test_unchanged_board_preserves_crlf_line_endings(tmp_path: Path) -> None:
-    source = (
-        b"(kicad_pcb\r\n"
-        b"  (version 20240101)\r\n"
-        b"  (generator pcbnew)\r\n"
-        b")\r\n"
-    )
+    source = b"(kicad_pcb\r\n  (version 20240101)\r\n  (generator pcbnew)\r\n)\r\n"
     source_path = tmp_path / "source.kicad_pcb"
     output_path = tmp_path / "output.kicad_pcb"
     source_path.write_bytes(source)

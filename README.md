@@ -149,9 +149,13 @@ except (ValueError, ValidationError) as error:
 
 ## Writing
 
-Exact PCB round-tripping is available for an unchanged `KicadDocument` loaded
-through `read_from_file()` or `read_from_string()`. New and modified PCB models
-are written using canonical KiCad S-expression formatting:
+PCB documents loaded through `read_from_file()` or `read_from_string()` retain
+their original source. Writing a parsed `KicadDocument` updates only changed
+S-expression nodes, preserving the formatting and numeric spelling of untouched
+content. Inserted and changed content follows KiCad 10 formatting, including
+local indentation, aligned multiline closing parentheses, and compact numeric
+spelling such as `0` instead of `0.0`. Bare PCB models constructed in Python use
+the same formatting with tab indentation:
 
 ```python
 from pykicad import read_from_file, write_to_file

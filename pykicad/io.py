@@ -38,8 +38,12 @@ def write_to_string(document: Writable) -> str:
             raise ValueError(
                 "Writing is currently only supported for PCB and footprint documents."
             )
-        if not document.is_modified:
-            return document.source
+        original = parse_document(document.source)
+        if not isinstance(original, (Pcb, Footprint)):
+            raise ValueError(
+                "Writing is currently only supported for PCB and footprint documents."
+            )
+        return serialize_document(model, source=document.source, original=original)
     else:
         model = document
 
