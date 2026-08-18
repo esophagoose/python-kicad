@@ -4,6 +4,8 @@ All notable changes to `python-kicad` are documented here.
 
 ## Unreleased
 
+## 0.6.1
+
 - Preserve untouched PCB source when writing modified parsed documents instead
   of regenerating the entire file with canonical formatting.
 - Validate source-preserving writes against the modified model and fail safely
@@ -11,9 +13,6 @@ All notable changes to `python-kicad` are documented here.
 - Format inserted, changed, and constructed PCB content like KiCad 10, including
   tab-aware indentation, aligned multiline closings, point-list packing, and
   KiCad-compatible floating-point spelling.
-
-## 0.6.1
-
 - Add `PcbBuilder.add_graphic_arc()` for authored three-point board graphics.
 
 ## 0.6.0
