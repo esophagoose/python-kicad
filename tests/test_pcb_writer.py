@@ -371,14 +371,17 @@ def test_kicad_cli_accepts_constructed_board(tmp_path: Path) -> None:
         pad_nets={"2": "VCC"},
     )
     output = write_to_file(board, tmp_path / "constructed.kicad_pcb")
+    positions = tmp_path / "constructed.pos"
     result = subprocess.run(
-        [executable, "pcb", "drc", "--output", str(tmp_path / "drc.rpt"), str(output)],
+        [executable, "pcb", "export", "pos", "-o", str(positions), str(output)],
         capture_output=True,
         text=True,
+        timeout=30,
         check=False,
     )
 
     assert result.returncode == 0, result.stderr
+    assert positions.is_file()
 
 
 def test_footprint_authoring_handles_metadata_properties_and_placement() -> None:

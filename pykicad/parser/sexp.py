@@ -40,7 +40,7 @@ class SexpSymbol(str):
         invalid = (
             not value
             or value.startswith("#")
-            or any(character.isspace() or character in '()"\'' for character in value)
+            or any(character.isspace() or character in "()\"'" for character in value)
         )
         if invalid:
             raise ValueError(f"Invalid s-expression symbol {value!r}.")
@@ -61,16 +61,32 @@ _QUOTED_ESCAPES = {
 }
 
 
-def _parse_atom(raw: str) -> str | IntAtom | FloatAtom:
+def _parse_atom(raw: str) -> SexpSymbol | IntAtom | FloatAtom:
     if _INTEGER_ATOM.fullmatch(raw):
         return IntAtom(raw)
     if _FLOAT_ATOM.fullmatch(raw):
         return FloatAtom(raw)
-    return raw
+    return SexpSymbol(raw)
+
+
+def sexp_fingerprint(value: Any) -> Any:
+    """Identify symbols separately from strings, comparing numbers by value.
+
+    Also handles model snapshots, whose dictionaries should compare regardless
+    of insertion order. Numeric atom subclasses intentionally keep their normal
+    value equality so spelling changes alone do not trigger source rewrites.
+    """
+    if isinstance(value, SexpSymbol):
+        return (SexpSymbol, str(value))
+    if isinstance(value, dict):
+        return frozenset((key, sexp_fingerprint(child)) for key, child in value.items())
+    if isinstance(value, (list, tuple)):
+        return tuple(sexp_fingerprint(child) for child in value)
+    return value
 
 
 def parse_sexp(content: str) -> list[Any]:
-    """Parse an s-expression while preserving every numeric atom's source spelling."""
+    """Parse an s-expression, retaining symbols and numeric source spelling."""
     outer: list[Any] = []
     stack: list[list[Any]] = [outer]
     token: list[str] = []

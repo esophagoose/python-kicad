@@ -8,7 +8,7 @@ from pydantic import BaseModel
 import pykicad.models.netlist as kicad_netlist
 import pykicad.models.pcb as pcb_types
 import pykicad.models.schematic as sch_types
-from pykicad.parser.sexp import parse_sexp
+from pykicad.parser.sexp import SexpSymbol, parse_sexp
 
 
 DocumentModel: TypeAlias = (
@@ -30,6 +30,7 @@ class ModelSpec:
     tag: str | None = None
     positional_fields: tuple[str, ...] = ()
     positional_symbol_fields: frozenset[str] = frozenset()
+    symbol_fields: frozenset[str] = frozenset()
     injected: dict[str, Any] = field(default_factory=dict)
     tag_rules: dict[str, TagRule] = field(default_factory=dict)
 
@@ -85,7 +86,7 @@ def _set_required(data: dict[str, Any], values: list[Any]) -> None:
 
 def _parse_node_body(items: list[Any]) -> Any:
     if not items:
-        return "yes"
+        return SexpSymbol("yes")
 
     positionals: list[Any] = []
     named_children: list[list[Any]] = []
@@ -314,9 +315,14 @@ def parse_document(content: str) -> DocumentModel:
 MODEL_SPECS: dict[type[BaseModel], ModelSpec] = {
     pcb_types.General: ModelSpec(tag="general"),
     pcb_types.Setup: ModelSpec(tag="setup"),
-    pcb_types.Stackup: ModelSpec(tag="stackup"),
+    pcb_types.Stackup: ModelSpec(
+        tag="stackup", symbol_fields=frozenset({"edge_connector"})
+    ),
     pcb_types.StackupLayer: ModelSpec(tag="layer", positional_fields=("name",)),
-    pcb_types.PcbPlotParams: ModelSpec(tag="pcbplotparams"),
+    pcb_types.PcbPlotParams: ModelSpec(
+        tag="pcbplotparams",
+        symbol_fields=frozenset({"layerselection", "plot_on_all_layers_selection"}),
+    ),
     pcb_types.BoardSideSettings: ModelSpec(tag="board_side_settings"),
     pcb_types.Layer: ModelSpec(positional_symbol_fields=frozenset({"layer_type"})),
     pcb_types.Net: ModelSpec(tag="net", positional_fields=("code", "name")),
@@ -374,14 +380,17 @@ MODEL_SPECS: dict[type[BaseModel], ModelSpec] = {
     pcb_types.Font: ModelSpec(tag="font"),
     pcb_types.Effects: ModelSpec(tag="effects"),
     pcb_types.Justify: ModelSpec(tag="justify"),
-    pcb_types.Stroke: ModelSpec(tag="stroke"),
+    pcb_types.Stroke: ModelSpec(tag="stroke", symbol_fields=frozenset({"type"})),
     pcb_types.LinePrimitive: ModelSpec(tag="fp_line"),
     pcb_types.RectPrimitive: ModelSpec(tag="fp_rect"),
     pcb_types.CirclePrimitive: ModelSpec(tag="fp_circle"),
     pcb_types.ArcPrimitive: ModelSpec(tag="fp_arc"),
     pcb_types.PolyPrimitive: ModelSpec(tag="fp_poly"),
     pcb_types.ConnectPads: ModelSpec(tag="connect_pads"),
-    pcb_types.ZoneFill: ModelSpec(tag="fill"),
+    pcb_types.ZoneFill: ModelSpec(
+        tag="fill",
+        symbol_fields=frozenset({"mode", "smoothing", "hatch_border_algorithm"}),
+    ),
     pcb_types.Zone: ModelSpec(
         tag="zone",
         tag_rules={

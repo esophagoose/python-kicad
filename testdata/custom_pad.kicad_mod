@@ -1,0 +1,32 @@
+(footprint "Test:CustomPad"
+	(version 20260206)
+	(generator "pcbnew")
+	(layer "F.Cu")
+	(property "Reference" "REF**"
+		(at 0 -2)
+		(layer "F.SilkS")
+		(effects
+			(font (size 1 1) (thickness 0.15))
+			(justify left)
+		)
+	)
+	(attr smd)
+	(pad "1" smd custom
+		(at 0 0)
+		(size 1 1)
+		(layers "F.Cu" "F.Paste" "F.Mask")
+		(options
+			(clearance outline)
+			(anchor rect)
+		)
+		(primitives
+			(gr_poly
+				(pts
+					(xy -1 -1) (xy 1 -1) (xy 1 1) (xy -1 1)
+				)
+				(width 0)
+				(fill yes)
+			)
+		)
+	)
+)

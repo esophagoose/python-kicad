@@ -15,20 +15,6 @@ from pykicad.parser.sexp import SexpSymbol
 from pykicad.writer.formatter import format_kicad_sexp
 from pykicad.writer.source import rewrite_source
 
-_SYMBOL_FIELD_NAMES = {
-    "attr",
-    "fill",
-    "hatch_border_algorithm",
-    "layer_type",
-    "layerselection",
-    "mode",
-    "plot_on_all_layers_selection",
-    "shape",
-    "style",
-    "type",
-    "via_type",
-}
-
 
 def _serialize_atom(value: Any, *, symbol: bool = False) -> Any:
     if isinstance(value, enum.Enum):
@@ -90,22 +76,11 @@ def _serialize_mapping(tag: str, value: dict[str, Any]) -> list[Any]:
                 item = items[index]
                 parts = item if isinstance(item, list) else [item]
                 child_node: list[Any] = [SexpSymbol(key)]
-                child_node.extend(
-                    (
-                        SexpSymbol(part)
-                        if isinstance(part, str) and part == "locked"
-                        else _serialize_raw_value(part)
-                    )
-                    for part in parts
-                )
+                child_node.extend(_serialize_raw_value(part) for part in parts)
                 node.append(child_node)
         return node
     for item in required or []:
-        node.append(
-            _serialize_atom(
-                item, symbol=isinstance(item, str) and item in {"yes", "no"}
-            )
-        )
+        node.append(_serialize_atom(item))
     for key, child in value.items():
         if key in {"_required", "_requireds", "_items"}:
             continue
@@ -115,7 +90,7 @@ def _serialize_mapping(tag: str, value: dict[str, Any]) -> list[Any]:
     return node
 
 
-def _serialize_raw_value(value: Any, *, symbol: bool = False) -> Any:
+def _serialize_raw_value(value: Any) -> Any:
     if isinstance(value, BaseModel):
         return _serialize_model(value)
     if isinstance(value, dict):
@@ -127,9 +102,7 @@ def _serialize_raw_value(value: Any, *, symbol: bool = False) -> Any:
         return [_serialize_raw_value(item) for item in value.values()]
     if isinstance(value, list):
         return [_serialize_raw_value(item) for item in value]
-    if isinstance(value, str) and value in {"yes", "no"}:
-        symbol = True
-    return _serialize_atom(value, symbol=symbol)
+    return _serialize_atom(value)
 
 
 def _serialize_raw_field(field_name: str, value: Any) -> list[list[Any]]:
@@ -151,11 +124,7 @@ def _serialize_raw_field(field_name: str, value: Any) -> list[list[Any]]:
         )
     ):
         return [
-            [SexpSymbol(field_name)]
-            + [
-                _serialize_raw_value(part, symbol=field_name in _SYMBOL_FIELD_NAMES)
-                for part in item
-            ]
+            [SexpSymbol(field_name)] + [_serialize_raw_value(part) for part in item]
             for item in value
         ]
     if isinstance(value, dict):
@@ -176,22 +145,18 @@ def _serialize_raw_field(field_name: str, value: Any) -> list[list[Any]]:
         return [
             [
                 SexpSymbol(field_name),
-                _serialize_raw_value(item, symbol=field_name in _SYMBOL_FIELD_NAMES),
+                _serialize_raw_value(item),
             ]
             for item in repeated_values
         ]
     if isinstance(value, list):
         return [
-            [SexpSymbol(field_name)]
-            + [
-                _serialize_raw_value(item, symbol=field_name in _SYMBOL_FIELD_NAMES)
-                for item in value
-            ]
+            [SexpSymbol(field_name)] + [_serialize_raw_value(item) for item in value]
         ]
     return [
         [
             SexpSymbol(field_name),
-            _serialize_raw_value(value, symbol=field_name in _SYMBOL_FIELD_NAMES),
+            _serialize_raw_value(value),
         ]
     ]
 
@@ -205,6 +170,7 @@ def _serialize_points(tag: str, points: list[Point]) -> list[Any]:
 
 def _serialize_field(model: BaseModel, field_name: str, value: Any) -> list[list[Any]]:
     model_type = type(model)
+    spec = MODEL_SPECS.get(model_type, ModelSpec())
     field_info = model_type.model_fields[field_name]
     tag = field_info.serialization_alias or field_info.alias or field_name
 
@@ -251,13 +217,11 @@ def _serialize_field(model: BaseModel, field_name: str, value: Any) -> list[list
         return [
             [SexpSymbol(tag)]
             + [
-                _serialize_atom(item, symbol=field_name in _SYMBOL_FIELD_NAMES)
+                _serialize_atom(item, symbol=field_name in spec.symbol_fields)
                 for item in value
             ]
         ]
-    is_symbol = field_name in _SYMBOL_FIELD_NAMES and not isinstance(
-        model, pcb_types.StackupLayer
-    )
+    is_symbol = field_name in spec.symbol_fields
     return [
         [
             SexpSymbol(tag),
@@ -487,6 +451,8 @@ def serialize_document(
 def _equivalent_at_kicad_precision(actual: Any, expected: Any) -> bool:
     """Compare models while allowing only KiCad's numeric output precision."""
 
+    if isinstance(actual, SexpSymbol) != isinstance(expected, SexpSymbol):
+        return False
     if isinstance(actual, dict) and isinstance(expected, dict):
         return actual.keys() == expected.keys() and all(
             _equivalent_at_kicad_precision(actual[key], expected[key]) for key in actual

@@ -4,6 +4,13 @@ All notable changes to `python-kicad` are documented here.
 
 ## Unreleased
 
+## 0.7.0
+
+- Preserve bare symbols and quoted strings separately through parsing and PCB
+  serialization, fixing unloadable custom-pad footprints and zone smoothing.
+- Use model-specific keyword rules instead of guessing keywords in unmodeled
+  fields, and detect and validate edits that change only an atom's quoting.
+
 ## 0.6.1
 
 - Preserve untouched PCB source when writing modified parsed documents instead

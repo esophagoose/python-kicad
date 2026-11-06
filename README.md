@@ -169,6 +169,12 @@ Use `PcbBuilder.create()` to construct an empty KiCad 10 board. Standalone
 data structures; document I/O, serialization, and authoring live in dedicated
 modules. Schematic writing is not implemented.
 
+Unmodeled fields retain the distinction between bare keywords and quoted text.
+When constructing such fields directly, use
+`pykicad.parser.sexp.SexpSymbol("outline")` for a bare keyword; a plain Python
+string such as `"outline"` is written as quoted text. The parser preserves this
+distinction automatically when importing footprints and boards.
+
 Common authoring operations are available through builders:
 
 ```python

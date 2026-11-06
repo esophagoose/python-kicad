@@ -7,7 +7,7 @@ import difflib
 import re
 from typing import Any
 
-from pykicad.parser.sexp import parse_sexp
+from pykicad.parser.sexp import parse_sexp, sexp_fingerprint
 from pykicad.writer.formatter import format_kicad_atom, format_kicad_sexp
 
 
@@ -103,14 +103,6 @@ def _attach_values(value: Any, span: _Span) -> _SourceNode:
             raise ValueError("Atom unexpectedly has child source spans")
         children = []
     return _SourceNode(value=value, start=span.start, end=span.end, children=children)
-
-
-def _fingerprint(value: Any) -> Any:
-    if isinstance(value, list):
-        return tuple(_fingerprint(child) for child in value)
-    # Numeric atom subclasses intentionally compare by value here. Source spelling
-    # alone is not a model change and must not cause a rewrite.
-    return value
 
 
 def _tag(value: Any) -> str | None:
@@ -312,7 +304,7 @@ def _collect_patches(
     source: str,
     patches: list[_Patch],
 ) -> None:
-    if _fingerprint(old) == _fingerprint(new):
+    if sexp_fingerprint(old) == sexp_fingerprint(new):
         return
     if not _compatible(old, new):
         patches.append(
@@ -337,8 +329,8 @@ def _collect_patches(
     old_map = _map_old_children(old, source_node)
     matcher = difflib.SequenceMatcher(
         None,
-        [_fingerprint(value) for value in old],
-        [_fingerprint(value) for value in new],
+        [sexp_fingerprint(value) for value in old],
+        [sexp_fingerprint(value) for value in new],
         autojunk=False,
     )
     for operation, old_start, old_end, new_start, new_end in matcher.get_opcodes():

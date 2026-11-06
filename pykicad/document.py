@@ -7,6 +7,8 @@ from typing import Any, Generic, TypeVar
 
 from pydantic import BaseModel
 
+from pykicad.parser.sexp import sexp_fingerprint
+
 
 ModelT = TypeVar("ModelT", bound=BaseModel)
 
@@ -17,11 +19,16 @@ class KicadDocument(Generic[ModelT]):
 
     model: ModelT
     source: str
-    _snapshot: dict[str, Any] = field(init=False, repr=False)
+    _snapshot: Any = field(init=False, repr=False)
 
     def __post_init__(self) -> None:
-        self._snapshot = self.model.model_dump(mode="python", by_alias=True)
+        self._snapshot = sexp_fingerprint(
+            self.model.model_dump(mode="python", by_alias=True)
+        )
 
     @property
     def is_modified(self) -> bool:
-        return self.model.model_dump(mode="python", by_alias=True) != self._snapshot
+        return (
+            sexp_fingerprint(self.model.model_dump(mode="python", by_alias=True))
+            != self._snapshot
+        )

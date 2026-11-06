@@ -1,6 +1,6 @@
 [project]
 name = "python-kicad"
-version = "0.6.1"
+version = "0.7.0"
 description = "Pydantic models and parsers for KiCad 6 and newer design files"
 readme = "README.md"
 requires-python = ">=3.10"
