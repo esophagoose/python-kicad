@@ -8,6 +8,7 @@ from typing import Any
 from pydantic import BaseModel
 
 from ..document import KicadDocument
+from ..models import design_rules as design_rules_types
 from ..models import netlist as netlist_types
 from ..models import pcb as pcb_types
 from ..models import schematic as schematic_types
@@ -77,6 +78,8 @@ def _document_type(document: DocumentModel) -> str:
         return "schematic"
     if isinstance(document, netlist_types.Netlist):
         return "netlist"
+    if isinstance(document, design_rules_types.DesignRules):
+        return "design_rules"
     raise TypeError(f"Unsupported document model {type(document).__name__!r}.")
 
 
@@ -379,6 +382,15 @@ def inspect_document(
                 "nodes": sum(len(net.nodes) for net in model.nets),
             },
         }
+    elif isinstance(model, design_rules_types.DesignRules):
+        summary = {
+            "counts": {
+                "rules": len(model.rules),
+                "constraints": sum(len(rule.constraints) for rule in model.rules),
+            },
+        }
+        if model.version is not None:
+            summary["version"] = model.version
     else:
         _document_type(model)
         raise AssertionError("unreachable")

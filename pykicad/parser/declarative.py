@@ -5,14 +5,20 @@ from typing import Any, Callable, TypeAlias, get_args, get_origin
 
 from pydantic import BaseModel
 
+import pykicad.models.design_rules as dru_types
 import pykicad.models.netlist as kicad_netlist
 import pykicad.models.pcb as pcb_types
 import pykicad.models.schematic as sch_types
+from pykicad.parser.design_rules import looks_like_design_rules, parse_design_rules
 from pykicad.parser.sexp import SexpSymbol, parse_sexp
 
 
 DocumentModel: TypeAlias = (
-    pcb_types.Pcb | pcb_types.Footprint | sch_types.Schematic | kicad_netlist.Netlist
+    pcb_types.Pcb
+    | pcb_types.Footprint
+    | sch_types.Schematic
+    | kicad_netlist.Netlist
+    | dru_types.DesignRules
 )
 ParserFn: TypeAlias = Callable[[list[Any]], Any]
 
@@ -307,8 +313,15 @@ def parse_document_sexp(sexp: list[Any]) -> DocumentModel:
 
 
 def parse_document(content: str) -> DocumentModel:
-    """Parse KiCad source text into its document model."""
+    """Parse KiCad source text into its document model.
 
+    Design rules have no root list, so they are recognized by a first clause of
+    ``version`` or ``rule``. Use ``parse_design_rules()`` for rule text that
+    may be empty or contain only comments.
+    """
+
+    if looks_like_design_rules(content):
+        return parse_design_rules(content)
     return parse_document_sexp(parse_sexp(content))
 
 

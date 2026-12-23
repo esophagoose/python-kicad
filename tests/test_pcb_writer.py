@@ -177,6 +177,39 @@ def test_modified_fixture_uses_structured_writer(tmp_path: Path) -> None:
     ]
 
 
+def test_replacing_one_graphic_with_two_rewrites_only_that_graphic() -> None:
+    source = Path("testdata/STM32F4_REV2.kicad_pcb").read_text(encoding="utf-8")
+    document = read_from_string(source)
+    board = document.model
+    assert isinstance(board, Pcb)
+    index = next(
+        position
+        for position, item in enumerate(board.graphic_item)
+        if isinstance(item, GraphicLine)
+    )
+    replacements = [
+        GraphicLine(
+            start=Point(x=x, y=x + 1),
+            end=Point(x=x + 2, y=x + 3),
+            stroke=Stroke(width=0.1, type="default"),
+            layer="Dwgs.User",
+        )
+        for x in (1, 5)
+    ]
+    board.graphic_item[index : index + 1] = replacements
+
+    output = write_to_string(document)
+    reparsed = read_from_string(output).model
+
+    assert isinstance(reparsed, Pcb)
+    assert reparsed.graphic_item[index : index + 2] == replacements
+    # Board-level lines are the first top-level gr_line blocks in the source.
+    start = source.index("\n\t(gr_line") + 1
+    end = source.index("\n\t)\n", start) + len("\n\t)\n")
+    assert output.startswith(source[:start])
+    assert output.endswith(source[end:])
+
+
 def test_modified_nested_value_changes_only_its_source_atom() -> None:
     source = Path("testdata/STM32F4_REV2.kicad_pcb").read_text(encoding="utf-8")
     document = read_from_string(source)

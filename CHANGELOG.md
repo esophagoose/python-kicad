@@ -4,6 +4,15 @@ All notable changes to `python-kicad` are documented here.
 
 ## Unreleased
 
+## 0.8.0
+
+- Read and write `.kicad_dru` custom design rule files as `DesignRules`, with
+  byte-exact output for unchanged files and comment-preserving edits.
+- Export design rules through `pykicad json` and `pykicad inspect` as the
+  `design_rules` document type.
+- Fix source-preserving writes that replace one node with several, which failed
+  with overlapping patches, and keep the source text of moved nodes.
+
 ## 0.7.0
 
 - Preserve bare symbols and quoted strings separately through parsing and PCB

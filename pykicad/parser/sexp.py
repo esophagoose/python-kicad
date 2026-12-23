@@ -1,8 +1,18 @@
 from __future__ import annotations
 
+from dataclasses import dataclass
 import math
 import re
 from typing import Any
+
+
+@dataclass(frozen=True)
+class SourceSpan:
+    """Character offsets of one parsed node and of its children."""
+
+    start: int
+    end: int
+    children: tuple["SourceSpan", ...] = ()
 
 
 class IntAtom(int):

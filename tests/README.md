@@ -8,6 +8,7 @@ This directory contains comprehensive unit tests for the PyKiCad library.
 - `test_sexp.py` - Tests for generic S-expression parsing and serialization
 - `test_models.py` - Tests for the Pydantic data models
 - `test_integration.py` - Integration tests for the full parsing pipeline
+- `test_design_rules.py` - Custom design rule (`.kicad_dru`) parsing, byte-exact writes, and source-preserving edits
 - `test_bom.py`, `test_export_jlcpcb_script.py`, `test_pcb_scripts.py`, `test_svg.py` - Feature-level behavior checks
 
 ## Running Tests

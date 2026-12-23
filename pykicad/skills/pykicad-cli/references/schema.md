@@ -11,7 +11,7 @@ stable core of full-document exports.
 {
   "schema": "pykicad.document",
   "schema_version": 1,
-  "document_type": "pcb | footprint | schematic | netlist",
+  "document_type": "pcb | footprint | schematic | netlist | design_rules",
   "document": {}
 }
 ```
@@ -216,6 +216,46 @@ Netlist nets have the core shape:
 }
 ```
 
+## Design rules document
+
+Custom design rule (`.kicad_dru`) exports list rules in file order; KiCad gives
+later rules precedence:
+
+```json
+{
+  "version": 1,
+  "rules": [
+    {
+      "name": "Via size",
+      "layer": "outer",
+      "condition": "A.Type == 'via'",
+      "constraints": [
+        {
+          "type": "hole_size",
+          "arguments": [],
+          "min": "0.3mm",
+          "within_diff_pairs": false
+        },
+        {
+          "type": "disallow",
+          "arguments": ["micro_via"],
+          "within_diff_pairs": false
+        }
+      ],
+      "severity": "warning"
+    }
+  ]
+}
+```
+
+`version` is omitted when the file has no version clause. Constraint `min`,
+`opt`, and `max` are KiCad expression strings exactly as written, including
+units such as `mm` or `mil`; they are not converted to numbers. `arguments`
+holds the values after the constraint type: disallowed item types, an
+`assertion` expression, or a `zone_connection` style. Comments are not
+exported. An unmodeled clause appears under `extensions` as one argument array
+per occurrence.
+
 ## Inspect envelope
 
 ```json
@@ -240,6 +280,8 @@ Count keys by document type:
 - Schematic: `library_symbols`, `symbols`, `wires`, `junctions`, `polylines`,
   `texts`, `labels`, `global_labels`, `hierarchical_labels`.
 - Netlist: `components`, `library_parts`, `libraries`, `nets`, `nodes`.
+- Design rules: `rules`, `constraints`. The summary also has `version` when the
+  file declares one.
 
 Netlists omit generator metadata because exported netlist models do not provide
 it at the document root.

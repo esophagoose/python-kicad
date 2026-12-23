@@ -1,7 +1,7 @@
 # python-kicad
 
 `python-kicad` provides Pydantic models and parsers for KiCad schematic,
-PCB, and exported netlist files.
+PCB, exported netlist, and custom design rule files.
 
 - KiCad 6 and newer
 - Python 3.10 and newer
@@ -129,6 +129,11 @@ the parsed model and its original source. They recognize:
 - `.kicad_mod` footprint files as `Footprint`
 - `.kicad_sch` schematic files as `Schematic`
 - KiCad-exported S-expression netlists as `Netlist`
+- `.kicad_dru` custom design rule files as `DesignRules`
+
+`read_from_file()` identifies a `.kicad_dru` file by its extension, so an empty
+or comment-only rule file loads as an empty `DesignRules`. `read_from_string()`
+recognizes rule text whose first clause is `(version ...)` or `(rule ...)`.
 
 The parser uses one Pydantic model family for released KiCad 6 and newer file
 variants. Unknown enum values and malformed S-expressions remain validation
@@ -215,6 +220,42 @@ board.add_footprint_file(
 )
 write_to_file(board.build(), "placed.kicad_pcb")
 ```
+
+### Custom design rules
+
+`.kicad_dru` files are read and written with the same functions. Rules keep
+their file order, which KiCad uses for precedence. Constraint limits stay as
+the KiCad expressions written in the file, such as `"0.2mm"` or `"5mil"`:
+
+```python
+from pykicad import read_from_file, write_to_file
+from pykicad.models.design_rules import Constraint, Rule
+
+document = read_from_file("project.kicad_dru")
+rules = document.model
+rules.rules[0].constraints[0].min = "0.15mm"
+rules.rules.append(
+    Rule(
+        name="Via size",
+        layer="outer",
+        condition="A.Type == 'via'",
+        constraints=[Constraint(type="via_diameter", min="0.5mm")],
+    )
+)
+write_to_file(document, "project.kicad_dru")
+```
+
+Writing a parsed rule file preserves comments, whitespace, and untouched
+clauses byte for byte. Edited clauses are patched in place, reordered rules move
+with their comments, and new rules use tab indentation with one clause per line.
+A bare `DesignRules` model is written in that canonical layout. Clauses
+`python-kicad` does not model are kept as extra fields holding their raw
+arguments, one list per occurrence, and are written back unchanged.
+
+Rule files follow KiCad's own rules: `#` starts a comment only as the first
+non-blank character of a line, and strings use double quotes and cannot span
+lines. Content that KiCad would reject, such as `;` comments or a `(rules ...)`
+wrapper, raises a `ValueError` that names the line.
 
 ## Development
 

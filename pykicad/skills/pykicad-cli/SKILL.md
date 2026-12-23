@@ -1,6 +1,6 @@
 ---
 name: pykicad-cli
-description: Inspect and analyze KiCad PCB, standalone footprint, schematic, and exported netlist files through the python-kicad semantic JSON CLI. Use when working with .kicad_pcb, .kicad_mod, or .kicad_sch files, KiCad S-expression netlists, footprints, pads, nets, tracks, zones, symbols, labels, connectivity-related questions, or when direct S-expression parsing would be cumbersome.
+description: Inspect and analyze KiCad PCB, standalone footprint, schematic, exported netlist, and custom design rule files through the python-kicad semantic JSON CLI. Use when working with .kicad_pcb, .kicad_mod, .kicad_sch, or .kicad_dru files, KiCad S-expression netlists, footprints, pads, nets, tracks, zones, symbols, labels, DRC rules, connectivity-related questions, or when direct S-expression parsing would be cumbersome.
 ---
 
 # PyKiCad CLI
@@ -11,7 +11,7 @@ semantic JSON over reading large S-expressions directly.
 ## Inspect a design
 
 1. Locate candidate files with
-   `rg --files -g '*.kicad_pcb' -g '*.kicad_mod' -g '*.kicad_sch'`.
+   `rg --files -g '*.kicad_pcb' -g '*.kicad_mod' -g '*.kicad_sch' -g '*.kicad_dru'`.
 2. Run a cheap inventory before requesting the full document:
 
    ```bash
@@ -67,6 +67,10 @@ pykicad json reusable.kicad_mod |
 # Netlist nodes
 pykicad json exported.net |
   jq '.document.nets[] | {name, nodes}'
+
+# Custom design rules and their constraints
+pykicad json project.kicad_dru |
+  jq '.document.rules[] | {name, layer, condition, constraints}'
 ```
 
 Use `-` for UTF-8 stdin and `--compact` when retaining the entire export:

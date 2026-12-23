@@ -7,7 +7,9 @@
   "properties": {
     "schema": {"const": "pykicad.document"},
     "schema_version": {"const": 1},
-    "document_type": {"enum": ["pcb", "footprint", "schematic", "netlist"]},
+    "document_type": {
+      "enum": ["pcb", "footprint", "schematic", "netlist", "design_rules"]
+    },
     "document": {"type": "object"}
   },
   "additionalProperties": false,
@@ -27,6 +29,10 @@
     {
       "if": {"properties": {"document_type": {"const": "netlist"}}},
       "then": {"properties": {"document": {"$ref": "#/$defs/netlistDocument"}}}
+    },
+    {
+      "if": {"properties": {"document_type": {"const": "design_rules"}}},
+      "then": {"properties": {"document": {"$ref": "#/$defs/designRulesDocument"}}}
     }
   ],
   "$defs": {
@@ -221,6 +227,46 @@
         "libraries": {"type": "array", "items": {"type": "object"}},
         "nets": {"type": "array", "items": {"type": "object"}},
         "version": {"type": "string"},
+        "extensions": {"$ref": "#/$defs/extensions"}
+      },
+      "additionalProperties": true
+    },
+    "designRuleConstraint": {
+      "type": "object",
+      "required": ["type", "arguments", "within_diff_pairs"],
+      "properties": {
+        "type": {"type": "string"},
+        "arguments": {"type": "array", "items": {"type": "string"}},
+        "min": {"type": "string"},
+        "opt": {"type": "string"},
+        "max": {"type": "string"},
+        "within_diff_pairs": {"type": "boolean"},
+        "extensions": {"$ref": "#/$defs/extensions"}
+      },
+      "additionalProperties": true
+    },
+    "designRule": {
+      "type": "object",
+      "required": ["name", "constraints"],
+      "properties": {
+        "name": {"type": "string"},
+        "layer": {"type": "string"},
+        "condition": {"type": "string"},
+        "constraints": {
+          "type": "array",
+          "items": {"$ref": "#/$defs/designRuleConstraint"}
+        },
+        "severity": {"type": "string"},
+        "extensions": {"$ref": "#/$defs/extensions"}
+      },
+      "additionalProperties": true
+    },
+    "designRulesDocument": {
+      "type": "object",
+      "required": ["rules"],
+      "properties": {
+        "version": {"type": "number"},
+        "rules": {"type": "array", "items": {"$ref": "#/$defs/designRule"}},
         "extensions": {"$ref": "#/$defs/extensions"}
       },
       "additionalProperties": true

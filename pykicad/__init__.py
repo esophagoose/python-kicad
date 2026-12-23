@@ -5,6 +5,7 @@ from importlib.metadata import PackageNotFoundError, version
 from .builders import BoardSide, FootprintBuilder, PcbBuilder, text_effects
 from .document import KicadDocument
 from .io import read_from_file, read_from_string, write_to_file, write_to_string
+from .models.design_rules import DesignRules
 from .models.netlist import Netlist
 from .models.pcb import Footprint, Pcb
 from .models.schematic import Schematic
@@ -18,6 +19,7 @@ except PackageNotFoundError:
 __all__ = [
     "Netlist",
     "BoardSide",
+    "DesignRules",
     "Footprint",
     "FootprintBuilder",
     "KicadDocument",
